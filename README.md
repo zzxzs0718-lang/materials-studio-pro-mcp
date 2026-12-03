@@ -3,17 +3,56 @@
 [![tests](https://github.com/zzxzs0718-lang/materials-studio-pro-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/zzxzs0718-lang/materials-studio-pro-mcp/actions/workflows/tests.yml) 
 ![python](https://img.shields.io/badge/python-3.10%2B-blue) 
 ![platform](https://img.shields.io/badge/platform-Windows-lightgrey)
+![license](https://img.shields.io/badge/license-MIT-green)
 
 A local [MCP](https://modelcontextprotocol.io) server that drives **BIOVIA Materials Studio** headlessly on Windows through `MaterialsScript` (Perl) and `RunMatScript.bat`. Tested against Materials Studio **20.1** and **24.1** (client and x64 server installs).
 
 It started as a merge of two existing projects. The 0.4 release rewrote the tool layer from scratch; the table below records where the original design came from and what is worth keeping from each:
 
-| Origin | Kept |
+| Origin | Influence on this design |
 | --- | --- |
-| [noc228076/Materials-Studio-mcp](https://github.com/noc228076/Materials-Studio-mcp) | automatic MS discovery, typed tool layer, structure builder suite, Forcite/CASTEP/Reflex tooling, job runner with tagged-JSON parsing, 31 unit tests |
-| [DrYe1109/MS-MCP](https://github.com/DrYe1109/MS-MCP) | COD CIF intake with host allowlist + byte cap, DMol3 geometry optimization, workspace list/read tools, `MS_MCP_*` env conventions |
+| [noc228076/Materials-Studio-mcp](https://github.com/noc228076/Materials-Studio-mcp) | automatic MS discovery, a typed tool surface, the structure-builder suite, and a job runner with tagged-JSON parsing |
+| [DrYe1109/MS-MCP](https://github.com/DrYe1109/MS-MCP) | CIF intake policy (host allowlist + byte cap), workspace list/read, and the `MS_MCP_*` environment conventions |
 
-Deliberately **not** ported from `MS-MCP`: the GUI queue (`ms_gui_*`, needs a `.pl` loop running inside the Materials Studio GUI process), the remote CASTEP batch SSH driver, and the web dashboard. They cannot work headless over stdio, which is what this server is for.
+Deliberately **out of scope**: the GUI queue (`ms_gui_*`, needs a `.pl` loop running inside the Materials Studio GUI process), the remote CASTEP batch SSH driver, and the web dashboard. They cannot work headless over stdio, which is what this server is for.
+
+
+**24 tools** | **0 external services** | **Windows + Materials Studio 20.1/24.1** | **MIT**
+
+> Drives a real Materials Studio install headlessly through `RunMatScript.bat`.
+> Every builder and simulation tool accepts `dry_run: true` and returns the Perl it would run.
+
+```mermaid
+flowchart LR
+    client["MCP client<br/>(stdio)"] -->|tool call| tools
+    subgraph server["materials-studio-pro-mcp"]
+        tools["tools/<br/>24 tools"] --> perlgen["perlgen<br/>MaterialsScript"]
+        tools --> catalog["catalog<br/>templates · library"]
+        perlgen --> job["job<br/>isolated dir + launch"]
+        job --> envelope["envelope<br/>tagged JSON"]
+        tools --> extra["cif · workspace"]
+    end
+    job -->|RunMatScript.bat| ms["Materials Studio<br/>20.1 / 24.1"]
+    ms -->|stdout + MatStudioLog.htm| job
+    envelope -->|parsed result| client
+```
+
+<details><summary><b>Contents</b></summary>
+
+- [Tools](#tools-24)
+- [Layout](#layout)
+- [Requirements](#requirements)
+- [Install](#install)
+- [Client configuration](#client-configuration-stdio)
+- [Configuration](#configuration)
+- [Tests](#tests)
+- [What Materials Studio actually does](#what-materials-studio-actually-does)
+- [Module licensing](#module-licensing)
+- [Safety](#safety)
+- [Limitations](#limitations)
+- [Provenance and licence](#provenance-and-licence)
+
+</details>
 
 ## Tools (24)
 

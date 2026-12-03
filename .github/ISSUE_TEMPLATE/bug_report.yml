@@ -1,0 +1,38 @@
+name: Bug report
+description: Something failed or returned the wrong result
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please redact local paths before pasting logs.
+  - type: input
+    id: tool
+    attributes:
+      label: Tool
+      description: Which `material_studio_*` tool?
+    validations:
+      required: true
+  - type: textarea
+    id: args
+    attributes:
+      label: Arguments
+      description: The arguments you passed (redact paths).
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Result
+      description: The returned `error`, plus the tail of `scriptMatStudioLog.htm` if there is one.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: Materials Studio version and Python version.
+      placeholder: MS 20.1, Python 3.12
+    validations:
+      required: true
