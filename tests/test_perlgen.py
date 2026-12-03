@@ -1,0 +1,111 @@
+"""Perl generation: every generator must emit a runnable, balanced program."""
+from __future__ import annotations
+
+import pytest
+
+from material_studio_mcp_server import catalog, perlgen
+
+
+def _balanced(script: str) -> bool:
+    stripped = perlgen._STRING_OR_COMMENT.sub("", script)
+    return (stripped.count("(") == stripped.count(")")
+            and stripped.count("{") == stripped.count("}")
+            and stripped.count("[") == stripped.count("]"))
+
+
+GENERATORS = {
+    "import_export": lambda: perlgen.import_export("C:/w/in.cif", "C:/w/out.xsd"),
+    "structure_summary": lambda: perlgen.structure_summary("C:/w/in.xsd"),
+    "list_atoms": lambda: perlgen.list_atoms("C:/w/in.xsd", 10),
+    "build_molecule": lambda: perlgen.build_molecule(
+        "water", "C:/w/h2o.xsd", [{"id": "a1", "element": "O", "x": 0, "y": 0, "z": 0}], []
+    ),
+    "build_tnt": lambda: perlgen.build_molecule(
+        "tnt", "C:/w/tnt.xsd", *catalog.build("tnt")
+    ),
+    "build_crystal": lambda: perlgen.build_crystal("nacl", "C:/w/nacl.xsd", 5.6, 5.6, 5.6),
+    "build_supercell": lambda: perlgen.build_supercell("C:/w/in.xsd", "C:/w/out.xsd", 2, 2, 1),
+    "surface_slab": lambda: perlgen.surface_slab("C:/w/in.xsd", "C:/w/out.xsd", 1, 0, 0),
+    "forcite_optimize": lambda: perlgen.forcite_optimize(
+        "C:/w/in.xsd", "C:/w/out.xsd", forcefield="COMPASS", quality="Medium",
+        charge="Forcefield assigned", max_iterations=50,
+    ),
+    "forcite_dynamics": lambda: perlgen.forcite_dynamics("C:/w/in.xsd", None),
+    "castep_run": lambda: perlgen.castep_run(
+        "C:/w/in.xsd", task="Energy", quality="Medium", functional="PBE",
+        cutoff=None, kpoint=None, max_iterations=20,
+    ),
+    "castep_template": lambda: perlgen.castep_template(
+        "C:/w/in.xsd", quality="Medium", task="Energy", functional="PBE", cutoff=400, kpoint=0.04
+    ),
+    "reflex_xrd": lambda: perlgen.reflex_xrd("C:/w/in.xsd", None, 5.0, 60.0),
+    "dmol3_optimize": lambda: perlgen.dmol3_optimize("C:/w/in.xsd", "C:/w/out.xsd"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(GENERATORS))
+def test_generator_emits_a_balanced_program(name: str):
+    script = GENERATORS[name]()
+    assert script.startswith("#!/usr/bin/perl")
+    assert "use MaterialsScript qw(:all);" in script
+    assert perlgen._STRING_OR_COMMENT.sub("", script).count("{") == perlgen._STRING_OR_COMMENT.sub("", script).count("}")
+    assert _balanced(script), f"{name} has unbalanced delimiters"
+
+
+@pytest.mark.parametrize("name", sorted(GENERATORS))
+def test_generator_emits_an_envelope(name: str):
+    script = GENERATORS[name]()
+    assert "emit(" in script or "print" in script
+    assert perlgen.validate(script)["valid"] is True
+
+
+def test_paths_are_escaped():
+    bs = chr(92)
+    tricky = "C:" + bs + "data" + bs + "a\"b" + bs + "x.cif"
+    script = perlgen.import_export(tricky, "C:/data/it's.xsd")
+    # backslashes doubled, double quote untouched (Perl single-quoted string),
+    # single quote escaped
+    expected = chr(39) + "C:" + bs * 2 + "data" + bs * 2 + 'a"b' + bs * 2 + "x.cif" + chr(39)
+    assert expected in script
+    assert "it" + bs + chr(39) + "s.xsd" in script
+
+
+def test_numbers_reject_injection():
+    with pytest.raises(TypeError):
+        perlgen.num("1; system('calc')")  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        perlgen.dmol3_optimize("C:/w/in.xsd", None, max_iterations="5")  # type: ignore[arg-type]
+
+
+def test_validate_flags_missing_import():
+    result = perlgen.validate("my $x = 1;")
+    assert result["valid"] is False
+    assert any("MaterialsScript" in e for e in result["errors"])
+
+
+def test_validate_warns_about_unbalanced_brackets():
+    result = perlgen.validate("use MaterialsScript qw(:all);\nuse strict;\nmy $x = (1;\n")
+    assert result["valid"] is True
+    assert any("unbalanced" in w for w in result["warnings"])
+
+
+def test_catalog_covers_every_generator_tool():
+    tools = {entry["tool"] for entry in perlgen.catalog()}
+    assert "material_studio_build_crystal" in tools
+    assert "material_studio_dmol3_optimize" in tools
+    assert len(perlgen.catalog()) == 13
+
+
+def test_templates_have_the_expected_formulas():
+    formulas = {entry["name"]: entry["formula"] for entry in catalog.describe()}
+    assert formulas["water"] in ("H2O", "OH2")
+    assert formulas["benzene"] == "C6H6"
+    assert formulas["tnt"] == "C7H5N3O6"
+
+
+def test_tnt_has_21_atoms_and_valid_bonds():
+    atoms, bonds = catalog.build("tnt")
+    ids = {a["id"] for a in atoms}
+    assert len(atoms) == 21
+    assert all(b["atom1"] in ids and b["atom2"] in ids for b in bonds)
+    assert all(b["atom1"] != b["atom2"] for b in bonds)

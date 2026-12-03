@@ -1,0 +1,136 @@
+"""Tool layer: dry-run contracts, path handling and error paths (no Materials Studio)."""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from material_studio_mcp_server import discovery
+from material_studio_mcp_server.tools import build, library, status, structure
+
+
+@pytest.fixture(autouse=True)
+def workspace(monkeypatch, tmp_path: Path):
+    """Throwaway workspace plus a launcher that cannot reach Materials Studio."""
+    fake = tmp_path / "RunMatScript.bat"
+    fake.write_text("@echo off\r\nexit /b 1\r\n", encoding="utf-8")
+    monkeypatch.setenv("MATERIAL_STUDIO_WORKSPACE", str(tmp_path))
+    monkeypatch.setenv("MATERIAL_STUDIO_RUNNER", str(fake))
+    yield tmp_path
+
+
+def test_get_status_shape():
+    reply = status.material_studio_get_status()
+    assert reply["ok"] is True
+    assert "runner" in reply and "workspace_root" in reply
+    assert reply["cif"]["allowed_hosts"]
+
+
+def test_list_script_templates():
+    reply = status.material_studio_list_script_templates()
+    assert reply["ok"] is True
+    assert len(reply["templates"]) == 13
+    assert all({"name", "tool", "description"} <= set(t) for t in reply["templates"])
+
+
+def test_validate_script_reports_errors():
+    reply = status.material_studio_validate_script("my $x = 1;")
+    assert reply["ok"] is True
+    assert reply["valid"] is False
+
+
+def test_dry_run_returns_the_script_without_touching_materials_studio():
+    reply = structure.material_studio_import_export(
+        source_file="models/in.cif", output_file="models/out.xsd", dry_run=True
+    )
+    assert reply["ok"] is True and reply["dry_run"] is True
+    assert "Documents->Import" in reply["script"]
+    assert "models" in reply["planned"]["output_file"]
+
+
+def test_relative_paths_resolve_against_the_workspace(workspace: Path):
+    reply = structure.material_studio_structure_summary(source_file="models/water.xsd", dry_run=True)
+    assert Path(reply["planned"]["source_file"]) == (workspace / "models" / "water.xsd").resolve()
+
+
+def test_absolute_paths_are_kept(workspace: Path):
+    absolute = str((workspace / "abs.xsd").resolve())
+    reply = structure.material_studio_structure_summary(source_file=absolute, dry_run=True)
+    assert reply["planned"]["source_file"] == absolute
+
+
+def test_workspace_read_rejects_escape(workspace: Path):
+    reply = library.material_studio_workspace_read(relative_path="..\\..\\Windows\\win.ini")
+    assert reply["ok"] is False
+    assert "escapes the workspace" in reply.get("error", "")
+
+
+def test_workspace_read_round_trip(workspace: Path):
+    (workspace / "note.txt").write_text("line one\nline two\n", encoding="utf-8")
+    reply = library.material_studio_workspace_read(relative_path="note.txt")
+    assert reply["ok"] is True
+    assert "line one" in reply["content"]
+
+
+def test_workspace_list_is_confined(workspace: Path):
+    (workspace / "a.txt").write_text("x", encoding="utf-8")
+    reply = library.material_studio_workspace_list(pattern="*.txt")
+    assert reply["ok"] is True
+    assert [e["path"] for e in reply["entries"]] == ["a.txt"]
+
+
+def test_molecule_templates_are_listed():
+    reply = library.material_studio_molecule_templates()
+    names = {t["name"] for t in reply["templates"]}
+    assert {"water", "methane", "benzene", "ethanol", "tnt"} <= names
+
+
+def test_build_molecule_from_template_dry_run(workspace: Path):
+    reply = build.material_studio_build_molecule(output_file="h2o.xsd", template="water", dry_run=True)
+    assert reply["ok"] is True
+    assert "CreateAtom" in reply["script"]
+    assert reply["planned"]["atoms"] == 3
+
+
+def test_build_molecule_needs_atoms_or_template():
+    reply = build.material_studio_build_molecule(output_file="x.xsd", dry_run=True)
+    assert reply["ok"] is False
+    assert "template" in reply["error"]
+
+
+def test_unknown_template_is_rejected():
+    reply = build.material_studio_build_molecule(output_file="x.xsd", template="unobtainium", dry_run=True)
+    assert reply["ok"] is False
+    assert "unknown molecule template" in reply["error"]
+
+
+def test_build_tnt_dry_run_has_21_atoms():
+    reply = build.material_studio_build_tnt(output_file="tnt.xsd", dry_run=True)
+    assert reply["ok"] is True
+    assert reply["planned"]["atoms"] == 21
+
+
+def test_build_crystal_dry_run_mentions_the_builder(workspace: Path):
+    reply = build.material_studio_build_crystal(
+        output_file="nacl.xsd", a=5.64, b=5.64, c=5.64, space_group="F m -3 m", dry_run=True
+    )
+    assert reply["ok"] is True
+    assert "Tools->CrystalBuilder->Crystal" in reply["script"]
+    assert "F m -3 m" in reply["script"]
+
+
+def test_surface_slab_dry_run(workspace: Path):
+    reply = build.material_studio_build_surface_slab(
+        source_file="cu.xsd", output_file="cu100.xsd", h=1, k=0, l=0, dry_run=True
+    )
+    assert reply["ok"] is True
+    assert "CleaveSurface" in reply["script"]
+
+
+def test_missing_runner_is_reported_as_an_error(monkeypatch, workspace: Path):
+    from material_studio_mcp_server import job
+
+    monkeypatch.setattr(job.discovery, "load", lambda cwd=None: discovery.Settings(workspace=workspace))
+    reply = structure.material_studio_import_export(source_file="a.cif", output_file="a.xsd")
+    assert reply["ok"] is False
+    assert "launcher" in reply["error"].lower() or "runner" in reply["error"].lower()

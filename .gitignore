@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.material-studio-mcp/
+dist/
+build/
+*.egg-info/
+.smoke/
+workspace/
+copied/
+

@@ -1,0 +1,81 @@
+"""Shared plumbing for the tool modules."""
+from __future__ import annotations
+
+import json
+from typing import Any
+
+try:  # the package moved between MCP releases
+    from mcp.server.fastmcp import FastMCP
+except ImportError:  # pragma: no cover
+    from mcp.server.mcpserver import MCPServer as FastMCP  # type: ignore
+
+from ..job import Runner, RunnerUnavailable
+
+mcp = FastMCP("material_studio_mcp")
+runner = Runner()
+
+
+def ok(**payload: Any) -> dict[str, Any]:
+    return {"ok": True, **payload}
+
+
+def fail(message: str, **payload: Any) -> dict[str, Any]:
+    return {"ok": False, "error": message, **payload}
+
+
+def tail(text: str, limit: int = 2000) -> str:
+    text = (text or "").strip()
+    return text if len(text) <= limit else "..." + text[-limit:]
+
+
+def execute(
+    script: str,
+    *,
+    prefix: str,
+    working_dir: str | None = None,
+    timeout_seconds: int | None = None,
+    num_cores: int | None = None,
+    project: bool = False,
+    dry_run: bool = False,
+    planned: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Run ``script`` or hand it back unchanged when ``dry_run`` is set."""
+    if dry_run:
+        return ok(dry_run=True, script=script, planned=planned or {})
+    try:
+        result = runner.run(
+            script,
+            cwd=working_dir,
+            timeout_s=timeout_seconds,
+            cores=num_cores,
+            project=project,
+            prefix=prefix,
+        )
+    except RunnerUnavailable as exc:
+        return fail(str(exc), script=script)
+
+    payload = {k: v for k, v in result.as_dict().items() if k not in ("stdout", "stderr")}
+    payload["stdout"] = tail(result.stdout)
+    payload["stderr"] = tail(result.stderr)
+    payload["ok"] = result.ok
+    if result.ok:
+        if isinstance(result.data, dict):
+            payload.update({k: v for k, v in result.data.items() if k != "ok"})
+    else:
+        reason = result.data.get("error") if isinstance(result.data, dict) else None
+        payload["error"] = reason or result.log_text or tail(result.stdout) or "Materials Studio reported a failure."
+    if result.timed_out:
+        payload["error"] = f"timed out after {timeout_seconds or runner.settings.timeout_s}s"
+    return payload
+
+
+def as_markdown(reply: dict[str, Any]) -> str:
+    lines = [f"**Materials Studio job: {'ok' if reply.get('ok') else 'failed'}**", ""]
+    if reply.get("error"):
+        lines.append(f"- error: `{reply['error']}`")
+    for key in ("job_id", "job_dir", "return_code", "output_file", "log_file"):
+        if reply.get(key) is not None:
+            lines.append(f"- {key}: `{reply[key]}`")
+    if reply.get("parsed_json"):
+        lines += ["", "```json", json.dumps(reply["parsed_json"], indent=2)[:4000], "```"]
+    return "\n".join(lines)

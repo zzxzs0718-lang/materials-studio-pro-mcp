@@ -1,0 +1,116 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.4.0] - 2026-12-03
+
+### Changed
+- **Full rewrite of the tool layer.** `config.py`, `runner.py`, `scripts.py`, `models.py`,
+  `templates.py` and `dmol3.py` are gone, replaced by:
+  - `discovery.py` - launcher, install and structure-library discovery
+  - `job.py` - isolated job directory, subprocess launch, result folding
+  - `envelope.py` - tagged-JSON envelope, encoding handling, log metric extraction
+  - `perlgen.py` - one generator per operation, emitting a shared `jstr`/`jbool`/`jnum` prelude
+  - `schema.py` - typed inputs with workspace-relative path resolution
+  - `catalog.py` - molecule templates built from geometry, structure-library search
+  - `tools/` - five modules registering the 24 tools
+- The result envelope uses new sentinels and a generic `emit(k => v, ...)` call instead of
+  hand-written `print` chains.
+- Molecule templates (water, methane, benzene, ethanol, TNT) are now constructed from bond
+  lengths and angles rather than stored coordinate dumps.
+- Tests split by concern (`envelope`, `discovery`, `job`, `perlgen`, `tools`), 121 in total.
+
+### Unchanged
+- All 24 tool names, parameter names and defaults.
+- Job directory layout (`<workspace>/.material-studio-mcp/jobs/<prefix>-<stamp>-<id>`).
+- Failure detection markers and the `MS_MCP_*` environment conventions.
+
+### Verified
+- Live on Materials Studio 20.1: status, water template build, `structure_summary`, `list_atoms`,
+  NaCl in `F m -3 m` (2 fractional atoms -> 8 atoms), 2x2x2 supercell (64 atoms), density
+  2.16 g/cm3 for NaCl against 2.16 g/cm3 experimental.
+## [0.3.1] - 2026-12-03
+
+### Fixed
+- `server.py` imported the molecule-template helpers from `.scripts`, which only worked because of an
+  accidental re-export; they now come from `.templates` directly.
+- Five tool names had drifted above the 37-character budget and would be truncated by clients that
+  cap `mcp__<server>__<tool>` at 64 characters: `forcite_geometry_optimization` → `forcite_optimize`,
+  `reflex_powder_diffraction` → `reflex_xrd`, `search_builtin_structures` → `search_builtin`,
+  `load_builtin_structure` → `load_builtin`, `list_molecule_templates` → `molecule_templates`.
+- `test_scripts.py` imported the template helpers from the wrong module.
+
+### Changed
+- Project metadata: classifiers, keywords, project URLs, `dev` extra, ruff configuration.
+- Import order normalised across `src/` and `tests/`; unused imports removed (ruff clean).
+- README: added requirements, limitations and badges, corrected stale tool names and the
+  description of the live-installation check.
+- CI runs ruff on Linux and pytest on Windows for Python 3.10, 3.11 and 3.12.
+
+### Added
+- `tests/test_docs.py`: fails if the README names a tool that does not exist, if the tool count is
+  stale, or if any tool name breaks the 64-character client limit.
+
+## [0.3.0] - 2026-11-30
+
+### Added
+- COD CIF intake (`material_studio_fetch_cif`) with host allowlist, redirect re-check and byte cap.
+- DMol3 geometry optimisation (`material_studio_dmol3_optimize`).
+- Workspace inspection (`material_studio_workspace_list`, `material_studio_workspace_read`) confined
+  to the workspace root, including symlink/junction escape checks.
+- Periodic builders: `material_studio_build_crystal`, `material_studio_build_supercell`,
+  and the documented headless limitation of `material_studio_build_surface_slab`.
+- Built-in structure library search/load plus a molecule template registry.
+
+### Changed
+- Merged the two upstream projects; dropped the GUI queue, the remote CASTEP batch driver and the
+  web dashboard because they cannot work over stdio.
+- CIF and workspace tools follow the `MS_MCP_*` environment conventions.
+## [0.2.0] - 2026-09-07
+
+### Added
+- **Periodic Crystal & Surface Modeling**:
+  - `material_studio_build_crystal`: Build 3D periodic crystal structures from lattice constants ($a, b, c, \alpha, \beta, \gamma$), fractional atomic coordinates, and international space groups (e.g. `P 42/m n m`).
+  - `material_studio_build_supercell`: Expand crystal structures into supercells along lattice vectors (e.g. $2\times2\times2$, $3\times3\times1$).
+  - `material_studio_build_surface_slab`: Cleave crystal surfaces along specified Miller indices ($h, k, l$) with customizable vacuum slab thickness.
+- **DFT & Molecular Dynamics Simulation**:
+  - `material_studio_castep_calculate`: First-principles DFT calculation supporting Energy, GeometryOptimization, and BandStructure tasks with customizable exchange-correlation functionals and cutoff energy.
+  - `material_studio_forcite_dynamics`: Classical molecular dynamics simulation supporting NVT, NPT, and NVE ensembles with thermostat/barostat control and trajectory export.
+  - `material_studio_reflex_powder_diffraction`: Powder X-ray diffraction (XRD) pattern simulation with multiple radiation sources (Cu Kα, Mo Kα, etc.) and customizable $2\theta$ range.
+- **Official Structures Library & Molecular Templates**:
+  - Auto-detection of BIOVIA Materials Studio official crystal structures directory (`share/Structures`).
+  - `material_studio_search_builtin_structures`: Fuzzy keyword search over thousands of built-in crystals (metals, semiconductors, zeolites, catalysts).
+  - `material_studio_load_builtin_structure`: One-click copy and format conversion for library structures into standard `.xsd`.
+  - Decoupled molecular templates registry (`templates.py`) covering Water, Methane, Benzene, TNT, and Ethanol.
+- **Multi-Core Acceleration**:
+  - Full-pipeline parallel execution using `-np <cores>` and `MATERIAL_STUDIO_CORES` environment variable across all computation tools.
+- **Packaging & Developer Experience**:
+  - Added `material_studio_mcp_server/__main__.py` for native `python -m material_studio_mcp_server` and `uv run material-studio-mcp-server` invocation.
+  - Added Hatchling / PEP 621 build configuration in `pyproject.toml`.
+
+### Changed
+- **Architectural Decoupling**:
+  - Separated Pydantic models into `models.py` with strict Pydantic v2 validation and enums.
+  - Separated molecular template assets into `templates.py`.
+  - Refactored `runner.py`, `scripts.py`, and `server.py` into cohesive single-responsibility modules.
+- **Testing**:
+  - Expanded automated test suite from 11 to 31 tests covering unit testing, Perl generation, multi-core scheduling, and dry-run execution with 100% pass rate.
+- **Documentation**:
+  - Modernized `README.md` with dual client setup guides (`uv run` and `python -m`).
+  - Completely sanitized all documentation and parameter schemas to prevent private path leakage.
+
+### Removed
+- Deleted `start-material-studio-mcp.cmd` to eliminate `spawn ENOENT` errors on Windows MCP clients and avoid stdio JSON-RPC stream corruption.
+- Removed hardcoded TNT coordinates and monolithic script structure.
+
+---
+
+## [0.1.0] - 2026-09-06
+
+### Added
+- Initial proof-of-concept FastMCP server for BIOVIA Materials Studio automation.
+- Basic MaterialsScript execution via `RunMatScript.bat`.
+- Initial TNT generation and Forcite geometry optimization tools.
