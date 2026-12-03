@@ -40,22 +40,21 @@ flowchart LR
 
 <details><summary><b>目录</b></summary>
 
-- [工具（24 个）](#tools)
-- [模块结构](#layout)
-- [环境要求](#requirements)
-- [安装](#install)
-- [客户端配置](#client)
-- [配置项](#config)
-- [测试](#tests)
-- [Materials Studio 的实际行为](#behaviour)
-- [模块授权](#licensing)
-- [安全](#safety)
-- [限制](#limits)
-- [来源与许可](#provenance)
+- [工具（24 个）](#工具24-个)
+- [模块结构](#模块结构)
+- [环境要求](#环境要求)
+- [安装](#安装)
+- [客户端配置](#客户端配置stdio)
+- [配置项](#配置项)
+- [测试](#测试)
+- [Materials Studio 的实际行为](#materials-studio-的实际行为)
+- [模块授权](#模块授权)
+- [安全](#安全)
+- [限制](#限制)
+- [来源与许可](#来源与许可)
 
 </details>
 
-<a name="tools"></a>
 ## 工具（24 个）
 
 **状态与原始执行**
@@ -90,7 +89,6 @@ flowchart LR
 
 当 Materials Studio 自己报告运行失败（`Completion status: (FAIL)`）时，工具返回 `ok: false` 并在 `error` 中给出 MaterialsScript 的原始原因，同时保留完整作业记录用于排查。
 
-<a name="layout"></a>
 ## 模块结构
 
 | 模块 | 职责 |
@@ -107,7 +105,6 @@ flowchart LR
 
 0.4 版是工具层的整体重写：工具名与参数保持不变，Perl 程序、作业运行器和结果信封格式都是新的。
 
-<a name="requirements"></a>
 ## 环境要求
 
 | | |
@@ -119,7 +116,6 @@ flowchart LR
 
 服务器在导入时不会启动 Materials Studio；它在首次使用时就地发现 `RunMatScript.bat` / `RunMatserver.bat`，并通过 `material_studio_get_status` 汇报发现结果。
 
-<a name="install"></a>
 ## 安装
 
 ```powershell
@@ -131,7 +127,6 @@ uv pip install pytest        # 仅开发时需要
 
 入口：`.venv\Scripts\python.exe run_server.py`（无需安装步骤），或 `uv pip install -e .` 之后使用 `materials-studio-pro-mcp` 命令。
 
-<a name="client"></a>
 ## 客户端配置（stdio）
 
 任意 stdio MCP 客户端。把 `<repo>` 换成克隆目录，`<workspace>` 换成服务器可写的文件夹：
@@ -154,7 +149,6 @@ uv pip install pytest        # 仅开发时需要
 
 CASTEP / MD 这类长任务可能超过客户端默认的工具超时；如果你的客户端支持，把超时调大（例如 `toolCallTimeoutMs: 3600000`）。
 
-<a name="config"></a>
 ## 配置项
 
 | 变量 | 默认值 | 作用 |
@@ -168,7 +162,6 @@ CASTEP / MD 这类长任务可能超过客户端默认的工具超时；如果�
 | `MS_MCP_ALLOWED_CIF_HOSTS` | `www.crystallography.net,crystallography.net` | CIF 下载白名单 |
 | `MS_MCP_MAX_CIF_BYTES` | `10MiB` | CIF 大小上限（限定 1 KiB – 100 MiB） |
 
-<a name="tests"></a>
 ## 测试
 
 ```powershell
@@ -177,7 +170,6 @@ CASTEP / MD 这类长任务可能超过客户端默认的工具超时；如果�
 
 单元测试从不启动 Materials Studio，因此在任何机器上都能跑。要验证真实安装：先调用 `material_studio_get_status`，再跑一个 `dry_run: true` 的工具和一个最简单的 `material_studio_run_script`，确认无误后再提交长任务。
 
-<a name="behaviour"></a>
 ## Materials Studio 的实际行为
 
 以下都是在真实安装上测出来的，不是从上游文档抄来的。除非特别说明，各条在 20.1 与 24.1 上都复现过。
@@ -190,7 +182,6 @@ CASTEP / MD 这类长任务可能超过客户端默认的工具超时；如果�
 - 内置结构库（`share/Structures`）在 24.1 上是 `.xsd`，在 20.1 上是 `.msi`。`search_builtin` 两者都匹配，`load_builtin` 原样复制；复制出来的 `.msi` 用其他工具导入是正常的。
 - 当 MS 返回空的 `ChemicalFormula` 时，`structure_summary` 会退化为按原子计数生成化学式，并从 `Lattice3D->GroupName` 读空间群。
 
-<a name="licensing"></a>
 ## 模块授权
 
 Materials Studio 各模块单独授权，许可证包决定哪些能跑：
@@ -200,14 +191,12 @@ Materials Studio 各模块单独授权，许可证包决定哪些能跑：
 
 服务器不主动探测许可证：它照常提交任务，并把 Materials Studio 的原始信息透出。当 MaterialsScript 报告 `success = false`（DMol3/CASTEP）时，工具返回 `ok: false` 并把该信息放进 `error`，所以缺少模块不会伪装成计算成功。
 
-<a name="safety"></a>
 ## 安全
 
 - `material_studio_run_script` 会在 Materials Studio 进程里执行任意 Perl。只把这个服务器接给你信任其本机 shell 权限的客户端。
 - CIF 下载只允许 https + 白名单域名，重定向目标会重新校验，字节上限在流式传输中强制执行。
 - workspace 工具会解析每个路径，拒绝任何逃出 workspace 根目录的访问（包括符号链接与 Windows junction）。
 
-<a name="limits"></a>
 ## 限制
 
 - 每个服务器进程同时只跑一个作业：`RunMatScript.bat` 是同步启动的，运行器没有队列。
@@ -215,7 +204,6 @@ Materials Studio 各模块单独授权，许可证包决定哪些能跑：
 - 没有 GUI 队列、没有远程 CASTEP 批量驱动、没有 Web 面板——这些都需要一个运行中的 Materials Studio GUI 进程，无法通过 stdio 驱动。
 - 电荷、光谱与电子结构来自你调用的那个 Materials Studio 模块；服务器只负责搬运结构并解析模块打印出来的内容。
 
-<a name="provenance"></a>
 ## 来源与许可
 
 工具接口的设计始于两个上游项目：
