@@ -1,5 +1,8 @@
 # Materials Studio Pro MCP
 
+**English** ｜ [简体中文](README.zh-CN.md)
+
+
 [![tests](https://github.com/zzxzs0718-lang/materials-studio-pro-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/zzxzs0718-lang/materials-studio-pro-mcp/actions/workflows/tests.yml) 
 ![python](https://img.shields.io/badge/python-3.10%2B-blue) 
 ![platform](https://img.shields.io/badge/platform-Windows-lightgrey)
