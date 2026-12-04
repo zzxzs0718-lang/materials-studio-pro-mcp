@@ -1,6 +1,7 @@
 """Job execution: command construction, job directories and result folding."""
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -43,6 +44,22 @@ def test_cores_and_project_flags(tmp_path: Path):
     runner = job.Runner(_settings(tmp_path, launcher, cores=4))
     command = runner.command(tmp_path / "script.pl", [], 4, True)
     assert "-np" in command and "4" in command and "-project" in command
+
+
+def test_command_template_returns_something_executable(tmp_path: Path, monkeypatch):
+    launcher = tmp_path / "RunMatserver.bat"
+    launcher.write_text("@echo off\n", encoding="utf-8")
+    runner = job.Runner(_settings(tmp_path, launcher))
+    monkeypatch.setenv("MATERIAL_STUDIO_COMMAND_TEMPLATE", '"{runner}" "{script_path}"')
+    script = tmp_path / "script.pl"
+    command = runner.command(script, [], 1, False)
+    if os.name == "nt":
+        # CreateProcess takes a command line; a one-element list would be quoted
+        # into a single impossible program name.
+        assert isinstance(command, str)
+        assert command == f'"{launcher}" "{script}"'
+    else:
+        assert command == [str(launcher), str(script)]
 
 
 def test_run_captures_the_envelope_and_writes_a_job_dir(tmp_path: Path, monkeypatch):

@@ -5,7 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.1] - 2026-12-04
+
+### Fixed
+- `MATERIAL_STUDIO_COMMAND_TEMPLATE` handed Windows a one-element argv list, which
+  `CreateProcess` quotes into a single impossible program name. It now passes the
+  command line through on Windows and splits it with `shlex` elsewhere.
+- A CIF redirect is checked against the host allow-list *before* it is followed, so a
+  redirect can no longer reach a foreign host or downgrade to plain HTTP.
+- The CIF download `User-Agent` reports the package version instead of the stale 0.3.0.
+- A path containing a NUL byte raises `WorkspaceError` instead of `ValueError`.
+- `MATERIAL_STUDIO_MCP_JOB_DIR` is always set for the child process, not only when the
+  parent does not already define it.
 
 ### Changed
 - CI runs on `actions/checkout@v7` and `actions/setup-python@v7`; the test matrix now

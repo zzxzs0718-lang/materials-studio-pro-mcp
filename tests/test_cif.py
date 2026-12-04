@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from material_studio_mcp_server import __version__
+from material_studio_mcp_server import cif as cif_module
 from material_studio_mcp_server.cif import (
     DEFAULT_ALLOWED_HOSTS,
     CifError,
@@ -74,17 +76,17 @@ class FakeResponse:
 def install_urlopen(
     monkeypatch: pytest.MonkeyPatch, response: FakeResponse
 ) -> dict[str, object]:
-    """Patch urlopen and capture the request it received."""
+    """Patch the network seam and capture the request it received."""
     captured: dict[str, object] = {}
 
-    def fake_urlopen(
-        request: urllib.request.Request, timeout: float | None = None
+    def fake_open(
+        request: urllib.request.Request, timeout: float | None = None, **kwargs: object
     ) -> FakeResponse:
         captured["request"] = request
         captured["timeout"] = timeout
         return response
 
-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("material_studio_mcp_server.cif._open", fake_open)
     return captured
 
 
@@ -92,7 +94,7 @@ def forbid_urlopen(monkeypatch: pytest.MonkeyPatch) -> None:
     def explode(*args: object, **kwargs: object) -> None:
         raise AssertionError("urlopen must not be called")
 
-    monkeypatch.setattr("urllib.request.urlopen", explode)
+    monkeypatch.setattr("material_studio_mcp_server.cif._open", explode)
 
 
 def test_fetch_cif_downloads_and_summarises(
@@ -136,7 +138,7 @@ def test_fetch_cif_downloads_and_summarises(
     request = captured["request"]
     assert isinstance(request, urllib.request.Request)
     assert request.full_url == COD_URL
-    assert request.header_items() == [("User-agent", "materials-studio-pro-mcp/0.3.0")]
+    assert request.header_items() == [("User-agent", f"materials-studio-pro-mcp/{__version__}")]
     assert captured["timeout"] == 30.0
 
 
@@ -385,3 +387,9 @@ def test_download_does_not_retry_http_errors(monkeypatch) -> None:
     else:
         raise AssertionError("HTTPError should surface as CifError")
     assert calls["n"] == 1
+
+
+def test_redirect_to_a_foreign_host_is_rejected_before_it_is_followed():
+    handler = cif_module._ValidatingRedirect(DEFAULT_ALLOWED_HOSTS)
+    with pytest.raises(CifError):
+        handler.redirect_request(None, None, 302, "Found", {}, "https://evil.example/x.cif")

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import subprocess
 import uuid
 from dataclasses import dataclass
@@ -29,7 +30,7 @@ class JobResult:
     job_id: str
     job_dir: Path
     script_path: Path
-    command: list[str]
+    command: list[str] | str
     returncode: int
     stdout: str
     stderr: str
@@ -118,7 +119,7 @@ class Runner:
         }
 
     # ------------------------------------------------------------ running
-    def command(self, script_path: Path, args: Sequence[str], cores: int, project: bool) -> list[str]:
+    def command(self, script_path: Path, args: Sequence[str], cores: int, project: bool) -> list[str] | str:
         s = self.settings
         template = os.environ.get("MATERIAL_STUDIO_COMMAND_TEMPLATE")
         if template:
@@ -128,7 +129,8 @@ class Runner:
                 script_path=str(script_path),
                 args=subprocess.list2cmdline(list(args)),
             )
-            return [line] if os.name == "nt" else line.split()
+            # Windows takes a command line, POSIX needs it split into argv.
+            return line if os.name == "nt" else shlex.split(line)
 
         assert s.runner is not None
         is_batch_script = s.runner.name.lower() == "runmatscript.bat"
@@ -174,7 +176,7 @@ class Runner:
 
         command = self.command(script_path, list(args or ()), cores if cores is not None else s.cores, project)
         env = os.environ.copy()
-        env.setdefault("MATERIAL_STUDIO_MCP_JOB_DIR", str(job_dir))
+        env["MATERIAL_STUDIO_MCP_JOB_DIR"] = str(job_dir)
         timeout = timeout_s or s.timeout_s
 
         timed_out = False

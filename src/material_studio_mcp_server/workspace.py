@@ -29,7 +29,7 @@ def resolve_workspace_path(root: Path | str, candidate: str | Path) -> Path:
         # An absolute candidate replaces root, which is why the check below is
         # on the resolved path rather than on the join.
         resolved = (root_path / Path(candidate)).resolve()
-    except OSError as exc:
+    except (OSError, ValueError) as exc:  # ValueError: embedded NUL or bad drive
         raise WorkspaceError(f"cannot resolve path: {candidate}") from exc
     if not resolved.is_relative_to(root_path):
         raise WorkspaceError(f"path escapes the workspace: {candidate}")

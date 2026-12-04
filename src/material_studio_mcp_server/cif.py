@@ -11,13 +11,15 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import __version__
+
 DEFAULT_ALLOWED_HOSTS: tuple[str, ...] = (
     "www.crystallography.net",
     "crystallography.net",
 )
 
 _COD_URL_TEMPLATE = "https://www.crystallography.net/cod/{cod_id}.cif"
-_USER_AGENT = "materials-studio-pro-mcp/0.3.0"
+_USER_AGENT = f"materials-studio-pro-mcp/{__version__}"
 _CHUNK_SIZE = 64 * 1024
 _MIN_MAX_BYTES = 1024
 _MAX_MAX_BYTES = 100 * 1024 * 1024
@@ -223,6 +225,32 @@ def _download(
                 raise CifError(f"failed to download CIF from {url}: {exc}") from exc
 
 
+def _open(
+    request: urllib.request.Request,
+    *,
+    allowed_hosts: tuple[str, ...],
+    timeout: float | None = None,
+    context: ssl.SSLContext | None = None,
+):
+    """Single seam for the network call; redirects are checked before they are followed."""
+    opener = urllib.request.build_opener(_ValidatingRedirect(allowed_hosts))
+    kwargs: dict = {"timeout": timeout}
+    if context is not None:
+        kwargs["context"] = context
+    return opener.open(request, **kwargs)
+
+
+class _ValidatingRedirect(urllib.request.HTTPRedirectHandler):
+    """Check a redirect target before the request is sent, not after it lands."""
+
+    def __init__(self, allowed_hosts: tuple[str, ...]) -> None:
+        self.allowed_hosts = allowed_hosts
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _validate_url(newurl, self.allowed_hosts)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _download_once(
     url: str,
     *,
@@ -237,7 +265,7 @@ def _download_once(
         context = ssl.create_default_context()
         context.maximum_version = max_tls
         open_kwargs["context"] = context
-    with urllib.request.urlopen(request, **open_kwargs) as response:
+    with _open(request, allowed_hosts=allowed_hosts, **open_kwargs) as response:
         source_url = response.geturl() or url
         # A redirect must not escape the allow-list either.
         _validate_url(source_url, allowed_hosts)
