@@ -9,7 +9,7 @@ try:  # the package moved between MCP releases
 except ImportError:  # pragma: no cover
     from mcp.server.mcpserver import MCPServer as FastMCP  # type: ignore
 
-from ..job import Runner, RunnerUnavailable
+from ..job import NonAsciiPath, Runner, RunnerUnavailable
 
 mcp = FastMCP("material_studio_mcp")
 runner = Runner()
@@ -51,16 +51,24 @@ def execute(
             project=project,
             prefix=prefix,
         )
-    except RunnerUnavailable as exc:
+    except (RunnerUnavailable, NonAsciiPath) as exc:
         return fail(str(exc), script=script)
 
     payload = {k: v for k, v in result.as_dict().items() if k not in ("stdout", "stderr")}
     payload["stdout"] = tail(result.stdout)
     payload["stderr"] = tail(result.stderr)
+    # Whole logs go to disk; the reply carries only the tail a caller can read.
+    payload["materials_log"] = tail(result.log_text, 4000)
+    payload["materials_output"] = tail(result.out_text, 4000)
     payload["ok"] = result.ok
     if result.ok:
         if isinstance(result.data, dict):
             payload.update({k: v for k, v in result.data.items() if k != "ok"})
+    elif not result.ran:
+        payload["error"] = (
+            "Materials Studio did not run the script: it exited without writing a log. "
+            "Check that the launcher works and the job directory is writable."
+        )
     else:
         reason = result.data.get("error") if isinstance(result.data, dict) else None
         payload["error"] = reason or result.log_text or tail(result.stdout) or "Materials Studio reported a failure."
@@ -73,7 +81,7 @@ def as_markdown(reply: dict[str, Any]) -> str:
     lines = [f"**Materials Studio job: {'ok' if reply.get('ok') else 'failed'}**", ""]
     if reply.get("error"):
         lines.append(f"- error: `{reply['error']}`")
-    for key in ("job_id", "job_dir", "return_code", "output_file", "log_file"):
+    for key in ("job_id", "job_dir", "return_code", "output", "log_file"):
         if reply.get(key) is not None:
             lines.append(f"- {key}: `{reply[key]}`")
     if reply.get("parsed_json"):

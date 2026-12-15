@@ -25,6 +25,58 @@ class RunnerUnavailable(RuntimeError):
     """No Materials Studio launcher could be found."""
 
 
+class NonAsciiPath(ValueError):
+    """Materials Studio's Perl bridge cannot take a non-ASCII path.
+
+    Measured on MS 20.1: Export() raises "BSTR could not be converted to narrow
+    CP_ACP string" for any non-ASCII path, and a non-ASCII working directory makes
+    the launcher exit 0 without writing a log at all.
+    """
+
+
+_ASCII_HINT = (
+    "Materials Studio's Perl bridge only handles ASCII paths; use an ASCII "
+    "directory such as D:\\ms-work."
+)
+
+
+def _require_ascii(path: Path, what: str) -> None:
+    text = str(path)
+    if text.isascii():
+        return
+    bad = next(ch for ch in text if not ch.isascii())
+    raise NonAsciiPath(f"{what} contains {bad!r} (U+{ord(bad):04X}): {text}. {_ASCII_HINT}")
+
+
+def _require_ascii_script(script: str) -> None:
+    """The Perl bridge fails on any non-ASCII string, so never launch such a program.
+
+    Measured on MS 20.1: Export() aborts with "BSTR could not be converted to
+    narrow CP_ACP string" for a single non-ASCII character, paths and document
+    names alike. Comments are rejected too - cheaper than a silent empty job.
+    """
+    for number, line in enumerate(script.splitlines(), 1):
+        if line.isascii():
+            continue
+        bad = next(ch for ch in line if not ch.isascii())
+        raise NonAsciiPath(
+            f"script line {number} contains {bad!r} (U+{ord(bad):04X}): {line.strip()[:120]}. "
+            f"{_ASCII_HINT}"
+        )
+
+
+def _kill_tree(proc: subprocess.Popen) -> None:
+    """Kill the launcher and the Materials Studio processes it spawned."""
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+            capture_output=True,
+            check=False,
+        )
+    else:
+        proc.kill()
+
+
 @dataclass(frozen=True)
 class JobResult:
     job_id: str
@@ -35,6 +87,7 @@ class JobResult:
     stdout: str
     stderr: str
     timed_out: bool
+    ran: bool
     ok: bool
     data: dict[str, Any] | None
     log_path: Path | None
@@ -52,12 +105,13 @@ class JobResult:
             "stdout": self.stdout,
             "stderr": self.stderr,
             "timed_out": self.timed_out,
+            "ran": self.ran,
             "success": self.ok,
             "parsed_json": self.data,
             "log_file": str(self.log_path) if self.log_path else None,
             "materials_log": self.log_text,
-            "output_file": str(self.out_path) if self.out_path else None,
             "materials_output": self.out_text,
+            "materials_output_file": str(self.out_path) if self.out_path else None,
         }
 
 
@@ -167,31 +221,39 @@ class Runner:
             )
 
         base = Path(cwd).expanduser().resolve() if cwd else s.workspace
+        _require_ascii(base, "working directory")
         job_dir = base / JOBS_SUBDIR / (
             f"{_safe_prefix(prefix)}-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:8]}"
         )
         job_dir.mkdir(parents=True, exist_ok=False)
+        _require_ascii_script(script)
         script_path = job_dir / "script.pl"
         script_path.write_text(script, encoding="utf-8")
 
         command = self.command(script_path, list(args or ()), cores if cores is not None else s.cores, project)
         env = os.environ.copy()
         env["MATERIAL_STUDIO_MCP_JOB_DIR"] = str(job_dir)
+        # A POSIX locale inherited from the client makes the bundled perl warn and
+        # changes how it decodes file names.
+        for var in ("LANG", "LC_ALL", "LC_CTYPE"):
+            env.pop(var, None)
         timeout = timeout_s or s.timeout_s
 
+        creation = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+        proc = subprocess.Popen(
+            command, cwd=str(job_dir), env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=creation,
+        )
         timed_out = False
         try:
-            completed = subprocess.run(
-                command, cwd=str(job_dir), env=env, capture_output=True, timeout=timeout, check=False
-            )
-            stdout = envelope.decode(completed.stdout)
-            stderr = envelope.decode(completed.stderr)
-            returncode = completed.returncode
-        except subprocess.TimeoutExpired as exc:
-            stdout = envelope.decode(exc.stdout)
-            stderr = envelope.decode(exc.stderr)
-            returncode = -1
+            raw_out, raw_err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
             timed_out = True
+            _kill_tree(proc)
+            raw_out, raw_err = proc.communicate(timeout=30)
+        stdout = envelope.decode(raw_out)
+        stderr = envelope.decode(raw_err)
+        returncode = -1 if timed_out else proc.returncode
 
         out_path = script_path.with_suffix(".pl.out")
         log_path = job_dir / "scriptMatStudioLog.htm"
@@ -200,8 +262,11 @@ class Runner:
         log_text = envelope.html_to_text(log_html)
         combined = "\n".join(part for part in (stdout, out_text) if part)
 
-        ok = (not timed_out) and not envelope.failed(returncode, out_text, log_html)
         data = envelope.parse(combined)
+        # No log and no envelope means the launcher never actually ran the script
+        # (exit code 0 with no output at all is what a bad path looks like).
+        ran = has_log or data is not None
+        ok = (not timed_out) and ran and not envelope.failed(returncode, out_text, log_html)
         extra = envelope.metrics(combined, log_text)
         if extra:
             data = dict(data or {})
@@ -216,6 +281,7 @@ class Runner:
             stdout=stdout,
             stderr=stderr,
             timed_out=timed_out,
+            ran=ran,
             ok=ok,
             data=data,
             log_path=log_path if has_log else None,

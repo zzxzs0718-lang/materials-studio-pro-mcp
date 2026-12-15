@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from material_studio_mcp_server import discovery
+from material_studio_mcp_server.schema import BuildMoleculeInput
 from material_studio_mcp_server.tools import build, library, status, structure
 
 
@@ -134,3 +135,38 @@ def test_missing_runner_is_reported_as_an_error(monkeypatch, workspace: Path):
     reply = structure.material_studio_import_export(source_file="a.cif", output_file="a.xsd")
     assert reply["ok"] is False
     assert "launcher" in reply["error"].lower() or "runner" in reply["error"].lower()
+
+
+def test_non_ascii_output_path_never_reaches_the_launcher():
+    """MS drops non-ASCII paths silently, so the tool must say so instead."""
+    reply = build.material_studio_build_molecule(output_file=r"D:\毕设\water.xsd", template="water")
+    assert reply["ok"] is False
+    assert "ASCII" in reply["error"]
+    assert reply.get("script")
+
+
+def test_generated_paths_stay_ascii():
+    assert BuildMoleculeInput(output_file=r"D:\ms-work\water.xsd").output_file.endswith("water.xsd")
+
+
+def test_tool_reply_carries_only_the_log_tail(tmp_path: Path, monkeypatch):
+    """A whole MatStudio log is megabytes; the reply must not be."""
+    from material_studio_mcp_server.tools import _base
+
+    class Result:
+        ok = True
+        ran = True
+        timed_out = False
+        stdout = "banner"
+        stderr = ""
+        log_text = "L" * 50_000
+        out_text = "O" * 50_000
+        data = {"ok": True}
+
+        def as_dict(self):
+            return {"job_id": "x", "materials_log": self.log_text, "ok": True}
+
+    monkeypatch.setattr(_base.runner, "run", lambda *a, **k: Result())
+    reply = _base.execute("print 1;", prefix="t")
+    assert len(reply["materials_log"]) <= 4003
+    assert len(reply["materials_output"]) <= 4003

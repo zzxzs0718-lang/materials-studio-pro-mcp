@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-15
+
+Measured against a real Materials Studio 20.1 install, which exposed a failure mode
+the test suite could not see: a job that never runs reports success.
+
+### Fixed
+- **A job that never ran is no longer reported as `ok: true`.** A non-ASCII path makes
+  `RunMatScript.bat` exit 0 without writing a log or an envelope; the runner used to
+  return `ok: true` with `parsed_json: null`. `JobResult.ran` now records whether
+  Materials Studio produced any evidence, and `ok` requires it.
+- **Non-ASCII paths are refused before launch** with the offending line and character,
+  instead of launching a job that silently produces nothing. Applies to paths, document
+  names and comments in a hand-written script.
+- `output_file` in a reply collided with the tool's own `output` field: it reported the
+  wrapper's `.pl.out` instead of the file the tool produced. Renamed to
+  `materials_output_file`.
+- A timeout killed only the batch wrapper, leaving `matserver` holding the licence. The
+  launcher now starts in its own process group and `taskkill /T` takes the tree down.
+- `LANG`/`LC_ALL`/`LC_CTYPE` inherited from the client made the bundled perl print locale
+  warnings into every job; they are stripped from the child environment.
+
+### Changed
+- A reply carries only the last 4000 characters of `materials_log` and
+  `materials_output`; the full files stay in the job directory.
+
 ## [0.4.1] - 2026-12-04
 
 ### Fixed

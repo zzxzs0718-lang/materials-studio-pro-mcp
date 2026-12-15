@@ -202,6 +202,11 @@ The server does not probe licences: it launches the run and surfaces the exact M
 ## Limitations
 
 - One job at a time per server process: `RunMatScript.bat` is launched synchronously and the runner does not queue.
+- **ASCII paths only.** Materials Studio's Perl bridge converts strings to the system ANSI
+  code page: one non-ASCII character in a path, a document name or a Perl comment makes it
+  abort (`BSTR could not be converted ...`) or exit 0 with no output at all. Keep the
+  workspace and file names ASCII (`D:\ms-work`, not `D:\毕设`); the runner refuses such a
+  script up front instead of launching a job that quietly produces nothing.
 - `material_studio_build_surface_slab` cannot work headless (`unsupported: true`); cleave the surface in the GUI and hand the saved `.xsd` to the other tools.
 - No GUI queue, no remote CASTEP batch driver, no web dashboard — those need a running Materials Studio GUI process and cannot be driven over stdio.
 - Charges, spectra and electronic structure come from whichever Materials Studio module you invoke; the server only moves structures and parses what the module prints.

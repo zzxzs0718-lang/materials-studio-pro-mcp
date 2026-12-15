@@ -62,6 +62,21 @@ def test_command_template_returns_something_executable(tmp_path: Path, monkeypat
         assert command == [str(launcher), str(script)]
 
 
+class _FakeProc:
+    """Stand-in for subprocess.Popen around the launcher."""
+
+    def __init__(self, rc: int = 0, out: bytes = b"", err: bytes = b"", hang: bool = False) -> None:
+        self.returncode = rc
+        self.pid = 4321
+        self._out, self._err, self._hang = out, err, hang
+
+    def communicate(self, timeout: float | None = None):
+        if self._hang:
+            self._hang = False  # hang once, then behave like a killed process
+            raise subprocess.TimeoutExpired("launcher", timeout, output=b"", stderr=b"")
+        return self._out, self._err
+
+
 def test_run_captures_the_envelope_and_writes_a_job_dir(tmp_path: Path, monkeypatch):
     launcher = tmp_path / "RunMatScript.bat"
     launcher.write_text("@echo off\n", encoding="utf-8")
@@ -69,12 +84,8 @@ def test_run_captures_the_envelope_and_writes_a_job_dir(tmp_path: Path, monkeypa
 
     payload = '{"ok": true, "atom_count": 3}'
 
-    class Completed:
-        returncode = 0
-        stdout = f"banner\n{envelope.SENTINEL_OPEN}\n{payload}\n{envelope.SENTINEL_CLOSE}"
-        stderr = ""
-
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: Completed())
+    stdout = f"banner\n{envelope.SENTINEL_OPEN}\n{payload}\n{envelope.SENTINEL_CLOSE}".encode()
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: _FakeProc(out=stdout))
     result = runner.run("print 1;")
 
     assert result.ok is True
@@ -89,12 +100,7 @@ def test_run_marks_a_completion_failure_as_not_ok(tmp_path: Path, monkeypatch):
     launcher.write_text("@echo off\n", encoding="utf-8")
     runner = job.Runner(_settings(tmp_path, launcher))
 
-    class Completed:
-        returncode = 0
-        stdout = ""
-        stderr = ""
-
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: Completed())
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: _FakeProc())
     monkeypatch.setattr(job, "_read", lambda p: (True, "Completion status: (FAIL)"))
     result = runner.run("print 1;")
     assert result.ok is False
@@ -105,12 +111,32 @@ def test_timeout_is_reported(tmp_path: Path, monkeypatch):
     launcher.write_text("@echo off\n", encoding="utf-8")
     runner = job.Runner(_settings(tmp_path, launcher))
 
-    def boom(*args, **kwargs):
-        raise subprocess.TimeoutExpired(cmd="x", timeout=1, output=b"", stderr=b"")
-
-    monkeypatch.setattr(subprocess, "run", boom)
+    killed: list[int] = []
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: _FakeProc(hang=True))
+    monkeypatch.setattr(job, "_kill_tree", lambda proc: killed.append(proc.pid))
     result = runner.run("print 1;", timeout_s=1)
     assert result.timed_out is True
+    assert result.ok is False
+    assert killed == [4321], "the whole process tree must be killed, not just the launcher"
+
+
+def test_non_ascii_working_dir_is_rejected_before_launching(tmp_path: Path, monkeypatch):
+    launcher = tmp_path / "RunMatScript.bat"
+    launcher.write_text("@echo off\n", encoding="utf-8")
+    runner = job.Runner(_settings(tmp_path, launcher))
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("must not launch"))
+    with pytest.raises(job.NonAsciiPath):
+        runner.run("print 1;", cwd=tmp_path / "毕设")
+
+
+def test_exit_zero_without_a_log_is_not_success(tmp_path: Path, monkeypatch):
+    """What a non-ASCII path used to look like: rc 0, no log, no envelope."""
+    launcher = tmp_path / "RunMatScript.bat"
+    launcher.write_text("@echo off\n", encoding="utf-8")
+    runner = job.Runner(_settings(tmp_path, launcher))
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: _FakeProc())
+    result = runner.run("print 1;")
+    assert result.ran is False
     assert result.ok is False
 
 
@@ -119,3 +145,13 @@ def test_status_reports_the_workspace(tmp_path: Path):
     status = runner.status()
     assert status["workspace_root"] == str(tmp_path)
     assert "runner" in status and "searched_candidates" in status
+
+
+def test_script_with_non_ascii_is_refused(tmp_path: Path, monkeypatch):
+    launcher = tmp_path / "RunMatScript.bat"
+    launcher.write_text("@echo off\n", encoding="utf-8")
+    runner = job.Runner(_settings(tmp_path, launcher))
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("must not launch"))
+    with pytest.raises(job.NonAsciiPath) as exc:
+        runner.run("my $f = 'D:\\毕设\\a.xsd';")
+    assert "ASCII" in str(exc.value)
