@@ -96,6 +96,8 @@ def _header(project: str) -> Perl:
 
 
 # ---------------------------------------------------------------- validation
+_DEFAULT_CASTEP_ITERATIONS = 50
+
 _STRING_OR_COMMENT = re.compile(
     r"""#[^\r\n]*|'(?:\\.|[^'\\])*'?|"(?:\\.|[^"\\])*"?""",
     re.VERBOSE | re.DOTALL,
@@ -527,22 +529,39 @@ def castep_run(
     kpoint: float | None,
     max_iterations: int,
 ) -> str:
+    """CASTEP run.
+
+    Measured on MS 20.1: the Energy/GeometryOptimization objects take the
+    task implicitly (`Task => "GeometryOptimization"` is rejected because the
+    legal value is "Geometry Optimization"), and a band structure is the
+    Properties task with CalculateBandStructure set.
+    """
     settings = [
         f"    Quality => {lit(quality)},",
-        f"    Task => {lit(task)},",
         f"    XCFunctional => {lit(functional)},",
         f"    MaxIterations => {int(max_iterations)},",
     ]
     if cutoff is not None:
-        settings.append(f"    CutoffEnergy => {int(cutoff)},")
+        settings.append(f"    EnergyCutoff => {int(cutoff)},")
     if kpoint is not None:
         settings.append(f"    KPointSeparation => {num(kpoint)},")
+    if task == "BandStructure":
+        settings = [
+            '    Task => "Properties",',
+            '    CalculateBandStructure => "Dispersion",',
+            *settings,
+        ]
+        call = "Modules->CASTEP->Energy->Run"
+    elif task == "GeometryOptimization":
+        call = "Modules->CASTEP->GeometryOptimization->Run"
+    else:
+        call = "Modules->CASTEP->Energy->Run"
     settings[-1] = settings[-1].rstrip(",")
     return _header("castep_run").add(
         f"my $source = {lit(source)};",
         "my $doc = Documents->Import($source);",
         "",
-        "my $results = Modules->CASTEP->Energy->Run($doc, Settings(",
+        f"my $results = {call}($doc, Settings(",
         *settings,
         "));",
         "",
@@ -570,15 +589,27 @@ def castep_template(
     cutoff: int | None,
     kpoint: float | None,
 ) -> str:
-    settings = [f"    Quality => {lit(quality)},", f"    Task => {lit(task)},", f"    XCFunctional => {lit(functional)}"]
+    settings = [
+        f"    Quality => {lit(quality)},",
+        f"    XCFunctional => {lit(functional)},",
+        f"    MaxIterations => {int(_DEFAULT_CASTEP_ITERATIONS)},",
+    ]
     if cutoff is not None:
-        settings.append(f"    CutoffEnergy => {int(cutoff)}")
+        settings.append(f"    EnergyCutoff => {int(cutoff)},")
     if kpoint is not None:
-        settings.append(f"    KPointSeparation => {num(kpoint)}")
+        settings.append(f"    KPointSeparation => {num(kpoint)},")
+    if task == "BandStructure":
+        settings = ['    Task => "Properties",', '    CalculateBandStructure => "Dispersion",', *settings]
+        call = "Modules->CASTEP->Energy->Run"
+    elif task == "GeometryOptimization":
+        call = "Modules->CASTEP->GeometryOptimization->Run"
+    else:
+        call = "Modules->CASTEP->Energy->Run"
+    settings[-1] = settings[-1].rstrip(",")
     return _header("castep_template").add(
         f"my $input = {lit(source)};",
         "my $doc = Documents->Import($input);",
-        "my $results = Modules->CASTEP->Energy->Run($doc, Settings(",
+        f"my $results = {call}($doc, Settings(",
         *[s + ("," if i < len(settings) - 1 else "") for i, s in enumerate(settings)],
         "));",
         'print "CASTEP Energy finished for " . $doc->Name . "\\n";',
@@ -629,8 +660,10 @@ def dmol3_optimize(
         '        "UseSymmetry" => "No"',
     ]
     if max_iterations > 0:
+        # DMol3 has no "MaxIterations" setting (MS rejects the whole ChangeSettings
+        # call); the GeometryOptimization step cap is called "Iterations".
         settings[-1] += ","
-        settings.append(f'        "MaxIterations" => {max_iterations}')
+        settings.append(f'        "Iterations" => {max_iterations}')
     lines = [
         f"my $source = {lit(source)};",
         "my $doc = Documents->Import($source);",

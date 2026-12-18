@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.4] - 2026-12-18
+
+Setting names checked against the scripting definitions shipped with Materials Studio
+20.1 (`share/Components/Scripting/*.Scripting.xml`) and confirmed by real runs.
+
+### Fixed
+- **DMol3 `max_iterations` was passed as `"MaxIterations"`**, which MS rejects with
+  "None of the tasks support the 'MaxIterations' setting" - every DMol3 call with the
+  default 50 iterations failed. The GeometryOptimization step cap is `"Iterations"`.
+- **CASTEP cutoff used `CutoffEnergy`**; MS calls it `EnergyCutoff`.
+- **CASTEP `task="GeometryOptimization"`** was rejected: the Task value is
+  "Geometry Optimization", so the generated script now calls
+  `Modules->CASTEP->GeometryOptimization->Run(...)` directly.
+- **CASTEP `task="BandStructure"`** is not a CASTEP task. It now runs the Properties
+  task (`Task => "Properties"`, `CalculateBandStructure => "Dispersion"`) through the
+  Energy object, which is how MS 20.1 exposes it.
+
+### Verified on Materials Studio 20.1
+- dmol3_optimize (water, Coarse, 3 iterations): returns total energy, converged false
+- castep_calculate Energy with cutoff_energy_ev=250: total energy -31877.61 eV
+- castep_calculate BandStructure: completes
+- castep_calculate GeometryOptimization on a P1 Si cell: completes
+
 ## [0.4.3] - 2026-12-18
 
 ### Fixed

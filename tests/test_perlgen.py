@@ -148,3 +148,42 @@ def test_templates_have_chemically_sane_geometry():
             if frozenset((a, c)) in bonded:
                 continue
             assert math.dist(pos[a], pos[c]) >= 1.5, f"{name}: non-bonded clash {a}...{c}"
+
+
+def test_castep_uses_the_setting_names_ms_20_accepts():
+    """CutoffEnergy is rejected by Materials Studio; the property is EnergyCutoff."""
+    script = perlgen.castep_run(
+        "C:/w/si.xsd", task="Energy", quality="Coarse", functional="PBE",
+        cutoff=250, kpoint=0.5, max_iterations=2,
+    )
+    assert "EnergyCutoff => 250" in script
+    assert "CutoffEnergy" not in script
+    assert "KPointSeparation => 0.5" in script
+    assert "Modules->CASTEP->Energy->Run" in script
+
+
+def test_castep_geometry_optimization_calls_its_own_task_object():
+    """Task => 'GeometryOptimization' is rejected: the legal value has a space."""
+    script = perlgen.castep_run(
+        "C:/w/si.xsd", task="GeometryOptimization", quality="Coarse",
+        functional="PBE", cutoff=None, kpoint=None, max_iterations=2,
+    )
+    assert "Modules->CASTEP->GeometryOptimization->Run" in script
+    assert "Task =>" not in script
+
+
+def test_castep_band_structure_is_the_properties_task():
+    script = perlgen.castep_run(
+        "C:/w/si.xsd", task="BandStructure", quality="Coarse",
+        functional="PBE", cutoff=None, kpoint=None, max_iterations=2,
+    )
+    assert 'Task => "Properties"' in script
+    assert 'CalculateBandStructure => "Dispersion"' in script
+    assert "Modules->CASTEP->Energy->Run" in script
+
+
+def test_dmol3_uses_iterations_not_max_iterations():
+    """MS rejects 'MaxIterations' for DMol3 (GeometryOptimization uses 'Iterations')."""
+    script = perlgen.dmol3_optimize("C:/w/w.xsd", "C:/w/o.xsd", max_iterations=5)
+    assert '"Iterations" => 5' in script
+    assert "MaxIterations" not in script
