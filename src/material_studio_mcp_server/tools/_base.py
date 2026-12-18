@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 try:  # the package moved between MCP releases
@@ -40,10 +41,16 @@ def execute(
     project: bool = False,
     dry_run: bool = False,
     planned: dict[str, Any] | None = None,
+    outputs: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Run ``script`` or hand it back unchanged when ``dry_run`` is set."""
     if dry_run:
         return ok(dry_run=True, script=script, planned=planned or {})
+    if outputs:
+        # Materials Studio's Export() refuses a missing folder: create it first.
+        for target in outputs:
+            if target:
+                Path(target).parent.mkdir(parents=True, exist_ok=True)
     try:
         result = runner.run(
             script,
@@ -77,7 +84,12 @@ def execute(
         )
     else:
         reason = result.data.get("error") if isinstance(result.data, dict) else None
-        payload["error"] = reason or result.log_text or tail(result.stdout) or "Materials Studio reported a failure."
+        # script.pl.out carries the real message ("file does not exist", "destination
+        # folder ... not exist"); the HTML log often only says "couldn't parse".
+        payload["error"] = (
+            reason or tail(result.out_text, 2000) or result.log_text
+            or tail(result.stdout) or "Materials Studio reported a failure."
+        )
     if result.timed_out:
         payload["error"] = f"timed out after {timeout_seconds or runner.settings.timeout_s}s"
     return payload

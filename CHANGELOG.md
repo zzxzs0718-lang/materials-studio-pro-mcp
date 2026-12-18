@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.5] - 2026-12-18
+
+### Fixed
+- **Exporting into a folder that does not exist yet** failed with
+  "Destination folder for output does not exist". `execute()` now creates the parent
+  folder of every `output_file` before launching (all tools that export a file).
+- **A failed job reported the wrong message.** The HTML log often only says
+  "Couldn't parse the script, possibly due to a syntax error" while `script.pl.out`
+  carries the real reason ("Unable to import document ... the file does not exist").
+  The reply's `error` now prefers `script.pl.out`.
+
+### Verified on Materials Studio 20.1
+- forcite_dynamics (water, Coarse, task defaults) completes
+- material_studio_build_tnt (dedicated tool, 21 atoms)
+- build_molecule into a not-yet-existing sub-folder
+
 ## [0.4.4] - 2026-12-18
 
 Setting names checked against the scripting definitions shipped with Materials Studio

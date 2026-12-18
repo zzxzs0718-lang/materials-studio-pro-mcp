@@ -74,6 +74,7 @@ def material_studio_build_molecule(
     )
     return execute(script, prefix="molecule", working_dir=p.working_dir,
                    timeout_seconds=p.timeout_seconds, dry_run=p.dry_run,
+                   outputs=[p.output_file],
                    planned={"output_file": p.output_file, "atoms": len(atom_list),
                             "bonds": len(bond_list), "template": p.template})
 
@@ -91,7 +92,8 @@ def material_studio_build_tnt(
     atoms, bonds = catalog.build("tnt")
     script = perlgen.build_molecule("tnt", target, atoms, bonds, optimize=optimize)
     return execute(script, prefix="tnt", working_dir=working_dir, timeout_seconds=timeout_seconds,
-                   dry_run=dry_run, planned={"output_file": target, "atoms": len(atoms), "bonds": len(bonds)})
+                   dry_run=dry_run, outputs=[target],
+                   planned={"output_file": target, "atoms": len(atoms), "bonds": len(bonds)})
 
 
 @mcp.tool(name="material_studio_build_crystal")
@@ -121,6 +123,7 @@ def material_studio_build_crystal(
                                    p.alpha, p.beta, p.gamma, atom_list, p.space_group)
     return execute(script, prefix="crystal", working_dir=p.working_dir,
                    timeout_seconds=p.timeout_seconds, dry_run=p.dry_run,
+                   outputs=[p.output_file],
                    planned={"output_file": p.output_file, "space_group": p.space_group,
                             "fractional_atoms": len(atom_list)})
 
@@ -141,7 +144,7 @@ def material_studio_build_supercell(
                             working_dir=working_dir, timeout_seconds=timeout_seconds, dry_run=dry_run)
     script = perlgen.build_supercell(p.source_file, p.output_file, p.u, p.v, p.w)
     return execute(script, prefix="supercell", working_dir=p.working_dir,
-                   timeout_seconds=p.timeout_seconds, dry_run=p.dry_run,
+                   timeout_seconds=p.timeout_seconds, dry_run=p.dry_run, outputs=[p.output_file],
                    planned={"supercell": [p.u, p.v, p.w], "output_file": p.output_file})
 
 
@@ -168,6 +171,7 @@ def material_studio_build_surface_slab(
                                   p.thickness_angstrom, p.vacuum_angstrom)
     reply = execute(script, prefix="slab", working_dir=p.working_dir,
                     timeout_seconds=p.timeout_seconds, dry_run=p.dry_run,
+                    outputs=[p.output_file],
                     planned={"miller": [p.h, p.k, p.l], "output_file": p.output_file})
     if not reply.get("ok") and not p.dry_run:
         reply["unsupported"] = True

@@ -23,7 +23,7 @@ def material_studio_import_export(
                           timeout_seconds=timeout_seconds, dry_run=dry_run)
     script = perlgen.import_export(p.source_file, p.output_file)
     return execute(script, prefix="import_export", working_dir=p.working_dir,
-                   timeout_seconds=p.timeout_seconds, dry_run=p.dry_run,
+                   timeout_seconds=p.timeout_seconds, dry_run=p.dry_run, outputs=[p.output_file],
                    planned={"source_file": p.source_file, "output_file": p.output_file})
 
 

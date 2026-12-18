@@ -281,3 +281,37 @@ def test_build_molecule_rejects_duplicate_atom_ids(workspace: Path):
     )
     assert reply["ok"] is False
     assert "duplicate atom id" in reply["error"]
+
+
+class _FakeResult:
+    def __init__(self, ok=True, out_text="", log_text="", data=None):
+        self.ok = ok
+        self.ran = True
+        self.timed_out = False
+        self.stdout = ""
+        self.stderr = ""
+        self.log_text = log_text
+        self.out_text = out_text
+        self.data = data
+
+    def as_dict(self):
+        return {"job_id": "x", "materials_log": self.log_text, "materials_output": self.out_text}
+
+
+def test_execute_creates_the_output_folder(workspace: Path, monkeypatch):
+    """MS Export refuses a missing folder, so execute() creates it first."""
+    monkeypatch.setattr(_base.runner, "run", lambda *a, **k: _FakeResult())
+    target = workspace / "new" / "nested" / "out.xsd"
+    _base.execute("print 1;", prefix="t", outputs=[str(target)])
+    assert target.parent.is_dir()
+
+
+def test_failure_message_uses_the_script_output_not_the_html_log(workspace: Path, monkeypatch):
+    """The HTML log often just says 'couldn't parse'; script.pl.out has the reason."""
+    monkeypatch.setattr(
+        _base.runner, "run",
+        lambda *a, **k: _FakeResult(ok=False, out_text="Destination folder does not exist",
+                                    log_text="Couldn't parse the script, possibly a syntax error"),
+    )
+    reply = _base.execute("print 1;", prefix="t")
+    assert "Destination folder does not exist" in reply["error"]

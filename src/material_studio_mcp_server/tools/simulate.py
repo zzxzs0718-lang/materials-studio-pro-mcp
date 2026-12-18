@@ -45,6 +45,7 @@ def material_studio_forcite_optimize(
     )
     return execute(script, prefix="forcite_opt", working_dir=p.working_dir,
                    timeout_seconds=p.timeout_seconds, num_cores=p.num_cores, dry_run=p.dry_run,
+                   outputs=[p.output_file],
                    planned={"input_file": p.input_file, "output_file": p.output_file,
                             "forcefield": p.forcefield})
 
@@ -69,6 +70,7 @@ def material_studio_forcite_dynamics(
                                       forcefield=p.forcefield, quality=p.quality.value)
     return execute(script, prefix="forcite_md", working_dir=p.working_dir,
                    timeout_seconds=p.timeout_seconds, num_cores=p.num_cores, dry_run=p.dry_run,
+                   outputs=[p.output_file],
                    planned={"input_file": p.input_file, "forcefield": p.forcefield})
 
 
@@ -142,7 +144,7 @@ def material_studio_reflex_xrd(
     )
     script = perlgen.reflex_xrd(p.source_file, p.output_file, p.two_theta_min, p.two_theta_max)
     return execute(script, prefix="reflex", working_dir=p.working_dir,
-                   timeout_seconds=p.timeout_seconds, dry_run=p.dry_run,
+                   timeout_seconds=p.timeout_seconds, dry_run=p.dry_run, outputs=[p.output_file],
                    planned={"two_theta": [p.two_theta_min, p.two_theta_max], "output_file": p.output_file})
 
 
@@ -165,5 +167,5 @@ def material_studio_dmol3_optimize(
     script = perlgen.dmol3_optimize(p.input_file, p.output_file,
                                     quality=p.quality, max_iterations=p.max_iterations)
     return execute(script, prefix="dmol3", working_dir=p.working_dir,
-                   timeout_seconds=p.timeout_seconds, dry_run=p.dry_run,
+                   timeout_seconds=p.timeout_seconds, dry_run=p.dry_run, outputs=[p.output_file],
                    planned={"input_file": p.input_file, "quality": p.quality})
