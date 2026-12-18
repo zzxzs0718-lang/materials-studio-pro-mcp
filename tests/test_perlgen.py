@@ -187,3 +187,41 @@ def test_dmol3_uses_iterations_not_max_iterations():
     script = perlgen.dmol3_optimize("C:/w/w.xsd", "C:/w/o.xsd", max_iterations=5)
     assert '"Iterations" => 5' in script
     assert "MaxIterations" not in script
+
+
+def _ms_scripting_xml():
+    """The scripting definitions shipped with an installed Materials Studio, if any."""
+    import glob
+    from pathlib import Path
+
+    for base in (
+        r"C:\Program Files\BIOVIA", r"C:\Program Files (x86)\BIOVIA",
+        r"D:\Program Files\BIOVIA", r"D:\Program Files (x86)\BIOVIA",
+    ):
+        hits = glob.glob(base + r"\Materials Studio*\share\Components\Scripting")
+        if hits:
+            return Path(hits[0])
+    return None
+
+
+def test_setting_names_exist_in_the_installed_materials_studio():
+    """Setting names we emit must exist in the scripting XML that MS ships.
+
+    This is the check that would have caught MaxIterations (DMol3) and
+    CutoffEnergy (CASTEP). It skips on machines without Materials Studio.
+    """
+    import re
+
+    root = _ms_scripting_xml()
+    if root is None:
+        pytest.skip("no Materials Studio scripting definitions on this machine")
+    text = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in root.glob("*.Scripting.xml"))
+    names = set(re.findall(r'keyword name="([A-Za-z0-9_]+)"', text))
+    required = {
+        "Quality", "TheoryLevel", "GeometryOptimizationQuality", "Charge", "UseSymmetry", "Iterations",
+        "XCFunctional", "MaxIterations", "EnergyCutoff", "KPointSeparation", "CalculateBandStructure",
+        "CurrentForcefield", "AssignForcefieldTypes", "AssignChargeGroups", "ChargeAssignment",
+        "TwoThetaMin", "TwoThetaMax", "CreateReflectionsStudyTable",
+    }
+    missing = required - names
+    assert not missing, f"not in the MS scripting definitions: {sorted(missing)}"

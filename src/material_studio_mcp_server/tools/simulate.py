@@ -17,7 +17,7 @@ from ..schema import (
     ForciteQuality,
     ReflexInput,
 )
-from ._base import execute, mcp, ok
+from ._base import execute, fail, mcp, ok
 
 
 @mcp.tool(name="material_studio_forcite_optimize")
@@ -137,6 +137,8 @@ def material_studio_reflex_xrd(
     dry_run: Annotated[bool, Field(description="Return the Perl instead of running it.")] = False,
 ) -> dict[str, Any]:
     """Simulate a powder XRD pattern."""
+    if two_theta_min >= two_theta_max:
+        return fail(f"two_theta_min ({two_theta_min}) must be smaller than two_theta_max ({two_theta_max})")
     p = ReflexInput(
         source_file=source_file, output_file=output_file, two_theta_min=two_theta_min,
         two_theta_max=two_theta_max, working_dir=working_dir,

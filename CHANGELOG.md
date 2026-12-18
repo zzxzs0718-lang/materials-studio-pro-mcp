@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.6] - 2026-12-18
+
+### Added
+- `MATERIAL_STUDIO_KEEP_JOBS` (default `0`, keep everything): keep only the newest N
+  folders in `<workspace>\.material-studio-mcp\jobs` and delete the older ones after
+  each run. Takes 187 probe jobs (7.8 MB) off a long-lived workspace.
+- A test cross-checks every setting name the generators emit against the
+  `*.Scripting.xml` files shipped with the installed Materials Studio (skipped when
+  MS is absent). That is the check that would have caught `MaxIterations` and
+  `CutoffEnergy`.
+
+### Fixed
+- `MATERIAL_STUDIO_RUNNER_ARGS` kept the quotes in a quoted token (`shlex(..., posix=False)`),
+  so a path with spaces reached argv wrapped in literal quotes.
+- `material_studio_get_status` walked the install roots twice for the same candidate list.
+- `material_studio_reflex_xrd` accepted `two_theta_min >= two_theta_max`.
+- `material_studio_build_surface_slab` accepted the all-zero Miller index `(0, 0, 0)`.
+
 ## [0.4.5] - 2026-12-18
 
 ### Fixed

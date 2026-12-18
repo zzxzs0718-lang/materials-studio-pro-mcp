@@ -53,6 +53,7 @@ class Settings:
     structures_dir: Path | None = None
     cif_hosts: tuple[str, ...] = DEFAULT_CIF_HOSTS
     cif_bytes: int = DEFAULT_CIF_BYTES
+    keep_jobs: int = 0
 
     @property
     def version(self) -> str | None:
@@ -188,9 +189,15 @@ def _args_env(name: str) -> tuple[str, ...]:
     import shlex
 
     try:
-        return tuple(shlex.split(raw, posix=False))
+        parts = shlex.split(raw, posix=False)
     except ValueError:
         return tuple(raw.split())
+    # posix=False keeps the quotes in the token; list2cmdline would then escape
+    # them into literal quote characters in argv.
+    return tuple(
+        part[1:-1] if len(part) >= 2 and part[0] == part[-1] and part[0] in "\"'" else part
+        for part in parts
+    )
 
 
 def load(cwd: Path | None = None) -> Settings:
@@ -209,6 +216,7 @@ def load(cwd: Path | None = None) -> Settings:
         structures_dir=find_structures(home),
         cif_hosts=_hosts_env("MS_MCP_ALLOWED_CIF_HOSTS", DEFAULT_CIF_HOSTS),
         cif_bytes=_bytes_env("MS_MCP_MAX_CIF_BYTES", DEFAULT_CIF_BYTES),
+        keep_jobs=_int_env("MATERIAL_STUDIO_KEEP_JOBS", 0, 0, 100_000),
     )
 
 def workspace_root(cwd: Path | None = None) -> Path:

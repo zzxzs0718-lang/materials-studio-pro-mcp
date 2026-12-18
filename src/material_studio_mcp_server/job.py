@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import uuid
 from dataclasses import dataclass
@@ -63,6 +64,16 @@ def _require_ascii_script(script: str) -> None:
             f"script line {number} contains {bad!r} (U+{ord(bad):04X}): {line.strip()[:120]}. "
             f"{_ASCII_HINT}"
         )
+
+
+def _prune_jobs(jobs_dir: Path, keep: int) -> None:
+    """Delete the oldest job directories, keeping ``keep`` of them."""
+    try:
+        dirs = sorted((p for p in jobs_dir.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime)
+    except OSError:
+        return
+    for old in dirs[: max(0, len(dirs) - keep)]:
+        shutil.rmtree(old, ignore_errors=True)
 
 
 def _kill_tree(proc: subprocess.Popen) -> None:
@@ -150,6 +161,7 @@ class Runner:
     # ------------------------------------------------------------ status
     def status(self) -> dict[str, Any]:
         s = self.settings
+        _candidates = discovery.candidates()
         runner_ok = bool(s.runner and s.runner.exists())
         return {
             "connected": runner_ok,
@@ -161,11 +173,12 @@ class Runner:
             "workspace_root": str(s.workspace),
             "default_timeout_seconds": s.timeout_s,
             "default_cores": s.cores,
+            "keep_jobs": s.keep_jobs,
             "builtin_structures_path": str(s.structures_dir) if s.structures_dir else None,
             "builtin_structures_available": bool(s.structures_dir and s.structures_dir.is_dir()),
             "extra_runner_args": list(s.extra_args),
-            "searched_candidates": [str(p) for p in discovery.candidates()[:25]],
-            "searched_candidate_count": len(discovery.candidates()),
+            "searched_candidates": [str(p) for p in _candidates[:25]],
+            "searched_candidate_count": len(_candidates),
             "notes": [
                 "Set MATERIAL_STUDIO_RUNNER when the launcher lives outside the default layout.",
                 "Materials Studio 20.1 and 24.1 are both supported through MaterialsScript Perl.",
@@ -271,6 +284,9 @@ class Runner:
         if extra:
             data = dict(data or {})
             data.setdefault("metrics", extra)
+
+        if s.keep_jobs:
+            _prune_jobs(job_dir.parent, s.keep_jobs)
 
         return JobResult(
             job_id=job_dir.name,

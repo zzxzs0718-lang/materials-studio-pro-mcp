@@ -315,3 +315,19 @@ def test_failure_message_uses_the_script_output_not_the_html_log(workspace: Path
     )
     reply = _base.execute("print 1;", prefix="t")
     assert "Destination folder does not exist" in reply["error"]
+
+
+def test_reflex_needs_min_below_max(workspace: Path):
+    reply = simulate.material_studio_reflex_xrd(
+        source_file="a.xsd", two_theta_min=60.0, two_theta_max=10.0, dry_run=True
+    )
+    assert reply["ok"] is False
+    assert "two_theta_min" in reply["error"]
+
+
+def test_slab_rejects_all_zero_miller_indices(workspace: Path):
+    reply = build.material_studio_build_surface_slab(
+        source_file="a.xsd", output_file="s.xsd", h=0, k=0, l=0, dry_run=True
+    )
+    assert reply["ok"] is False
+    assert "Miller" in reply["error"]

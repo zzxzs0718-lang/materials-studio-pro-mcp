@@ -159,6 +159,7 @@ CASTEP / MD 这类长任务可能超过客户端默认的工具超时；如果�
 | `MATERIAL_STUDIO_CORES` | `1` | 传给启动器的 `-np` 值 |
 | `MATERIAL_STUDIO_STRUCTURES` | 自动探测 `share\Structures` | 内置结构库 |
 | `MATERIAL_STUDIO_SCRIPT_TIMEOUT` | `3600` | 单个脚本超时（秒） |
+| `MATERIAL_STUDIO_KEEP_JOBS` | `0`（全部保留） | 只保留最新 N 个作业目录，超出的从旧到新删除 |
 | `MS_MCP_ALLOWED_CIF_HOSTS` | `www.crystallography.net,crystallography.net` | CIF 下载白名单 |
 | `MS_MCP_MAX_CIF_BYTES` | `10MiB` | CIF 大小上限（限定 1 KiB – 100 MiB） |
 

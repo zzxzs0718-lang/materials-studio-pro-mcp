@@ -155,3 +155,19 @@ def test_script_with_non_ascii_is_refused(tmp_path: Path, monkeypatch):
     with pytest.raises(job.NonAsciiPath) as exc:
         runner.run("my $f = 'D:\\毕设\\a.xsd';")
     assert "ASCII" in str(exc.value)
+
+
+def test_keep_jobs_prunes_the_oldest_directories(tmp_path: Path, monkeypatch):
+    launcher = tmp_path / "RunMatScript.bat"
+    launcher.write_text("@echo off\n", encoding="utf-8")
+    settings = discovery.Settings(workspace=tmp_path, runner=launcher, keep_jobs=2)
+    runner = job.Runner(settings)
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: _FakeProc())
+
+    import time
+
+    for i in range(4):
+        runner.run("print 1;")
+        time.sleep(0.01)
+    jobs = sorted(p.name for p in (tmp_path / ".material-studio-mcp" / "jobs").iterdir())
+    assert len(jobs) == 2

@@ -52,3 +52,23 @@ def test_cif_size_suffixes(monkeypatch, tmp_path: Path):
 def test_cif_hosts_are_normalised(monkeypatch, tmp_path: Path):
     monkeypatch.setenv("MS_MCP_ALLOWED_CIF_HOSTS", " Example.org , cod.local ")
     assert discovery.load(tmp_path).cif_hosts == ("example.org", "cod.local")
+
+
+def test_runner_args_drop_the_quoting(monkeypatch):
+    """shlex(posix=False) keeps quotes; list2cmdline would then escape them into argv."""
+    import subprocess
+
+    monkeypatch.setenv("MATERIAL_STUDIO_RUNNER_ARGS", r'-np 2 "C:\Program Files\x.lms" -v')
+    tokens = discovery._args_env("MATERIAL_STUDIO_RUNNER_ARGS")
+    assert tokens == ("-np", "2", r"C:\Program Files\x.lms", "-v")
+    line = subprocess.list2cmdline(["prog.exe", *tokens])
+    assert '"' not in line.replace('"C:\\Program Files\\x.lms"', "C")
+    assert '"C:\\Program Files\\x.lms"' in line
+
+
+def test_keep_jobs_env_is_read_and_clamped(monkeypatch, tmp_path):
+    monkeypatch.setenv("MATERIAL_STUDIO_WORKSPACE", str(tmp_path))
+    monkeypatch.setenv("MATERIAL_STUDIO_KEEP_JOBS", "25")
+    assert discovery.load().keep_jobs == 25
+    monkeypatch.setenv("MATERIAL_STUDIO_KEEP_JOBS", "-3")
+    assert discovery.load().keep_jobs == 0

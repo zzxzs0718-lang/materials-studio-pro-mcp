@@ -162,6 +162,8 @@ def material_studio_build_surface_slab(
     dry_run: Annotated[bool, Field(description="Return the Perl instead of running it.")] = False,
 ) -> dict[str, Any]:
     """Cleave a surface along (h, k, l) and add a vacuum slab."""
+    if h == 0 and k == 0 and l == 0:
+        return fail("Miller indices (h, k, l) cannot all be zero")
     p = BuildSurfaceSlabInput(
         source_file=source_file, output_file=output_file, h=h, k=k, l=l,
         thickness_angstrom=thickness_angstrom, vacuum_angstrom=vacuum_angstrom,

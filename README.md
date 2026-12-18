@@ -161,6 +161,7 @@ Long-running CASTEP/MD jobs can exceed a client's default tool timeout; raise it
 | `MATERIAL_STUDIO_CORES` | `1` | `-np` value passed to the runner |
 | `MATERIAL_STUDIO_STRUCTURES` | auto-detected `share\Structures` | Built-in structure library |
 | `MATERIAL_STUDIO_SCRIPT_TIMEOUT` | `3600` | Per-script timeout, seconds |
+| `MATERIAL_STUDIO_KEEP_JOBS` | `0` (keep all) | Delete the oldest `<workspace>\.material-studio-mcp\jobs` folders beyond this many |
 | `MS_MCP_ALLOWED_CIF_HOSTS` | `www.crystallography.net,crystallography.net` | CIF download allowlist |
 | `MS_MCP_MAX_CIF_BYTES` | `10MiB` | CIF size cap (clamped to 1 KiB – 100 MiB) |
 
