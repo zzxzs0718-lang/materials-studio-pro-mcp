@@ -7,7 +7,7 @@ import pytest
 
 from material_studio_mcp_server import discovery
 from material_studio_mcp_server.schema import BuildMoleculeInput
-from material_studio_mcp_server.tools import build, library, status, structure
+from material_studio_mcp_server.tools import _base, build, library, simulate, status, structure
 
 
 @pytest.fixture(autouse=True)
@@ -170,3 +170,114 @@ def test_tool_reply_carries_only_the_log_tail(tmp_path: Path, monkeypatch):
     reply = _base.execute("print 1;", prefix="t")
     assert len(reply["materials_log"]) <= 4003
     assert len(reply["materials_output"]) <= 4003
+
+
+def test_simulate_tools_resolve_relative_paths(workspace: Path):
+    """MS runs with cwd = the job dir, so a relative path must be made absolute."""
+    cases = [
+        lambda: simulate.material_studio_forcite_optimize(input_file="a.xsd", dry_run=True),
+        lambda: simulate.material_studio_forcite_dynamics(input_file="a.xsd", dry_run=True),
+        lambda: simulate.material_studio_castep_calculate(input_file="a.xsd", dry_run=True),
+        lambda: simulate.material_studio_castep_energy_script(input_file="a.xsd"),
+        lambda: simulate.material_studio_reflex_xrd(source_file="a.xsd", dry_run=True),
+        lambda: simulate.material_studio_dmol3_optimize(input_file="a.xsd", dry_run=True),
+    ]
+    for build_reply in cases:
+        reply = build_reply()
+        script = reply["script"]
+        assert str(workspace).replace("\\", "\\\\") in script, script.splitlines()[2]
+
+
+def test_working_dir_is_resolved_against_the_workspace(workspace: Path):
+    reply = build.material_studio_build_molecule(
+        output_file="h2o.xsd", template="water", working_dir="runs", dry_run=True
+    )
+    assert reply["planned"] is not None
+    model = BuildMoleculeInput(output_file="h2o.xsd", template="water", working_dir="runs")
+    assert model.working_dir == str(workspace / "runs")
+
+
+def test_run_script_forwards_its_args(workspace: Path, monkeypatch):
+    """args was documented as "passed after --" but used to be dropped."""
+    seen: dict[str, object] = {}
+
+    class Result:
+        ok = True
+        ran = True
+        timed_out = False
+        stdout = ""
+        stderr = ""
+        log_text = ""
+        out_text = ""
+        data: dict = {}
+
+        def as_dict(self) -> dict:
+            return {"job_id": "x"}
+
+    def fake_run(script: str, **kwargs: object):
+        seen.update(kwargs)
+        seen["script"] = script
+        return Result()
+
+    monkeypatch.setattr(_base.runner, "run", fake_run)
+    reply = status.material_studio_run_script(script="print 1;", args=["a", "b"], job_prefix="p")
+    assert reply["ok"] is True
+    assert seen["args"] == ["a", "b"]
+    assert seen["prefix"] == "p"
+
+
+def test_search_builtin_rejects_a_category_that_escapes(workspace: Path, monkeypatch):
+    library_root = workspace / "library"
+    library_root.mkdir()
+    (workspace / "outside").mkdir()
+    monkeypatch.setenv("MATERIAL_STUDIO_STRUCTURES", str(library_root))
+    reply = library.material_studio_search_builtin(category="../outside")
+    assert reply["ok"] is False
+    assert "escapes" in reply["error"]
+
+
+def test_fetch_cif_output_dir_is_workspace_relative(workspace: Path, monkeypatch):
+    seen: dict[str, object] = {}
+
+    def fake_fetch(target: str, **kwargs: object) -> dict:
+        seen.update(kwargs)
+        seen["target"] = target
+        return {"ok": True}
+
+    monkeypatch.setattr("material_studio_mcp_server.cif.fetch_cif", fake_fetch)
+    library.material_studio_fetch_cif(target="1010364", output_dir="cif_dl")
+    assert seen["output_dir"] == workspace / "cif_dl"
+
+
+def test_a_working_dir_that_is_a_file_gives_a_clean_error(workspace: Path):
+    blocker = workspace / "not_a_dir"
+    blocker.write_text("x", encoding="utf-8")
+    reply = build.material_studio_build_molecule(
+        output_file="h2o.xsd", template="water", working_dir=str(blocker)
+    )
+    assert reply["ok"] is False
+    assert "job directory" in reply["error"]
+
+
+def test_build_molecule_rejects_dangling_bonds(workspace: Path):
+    reply = build.material_studio_build_molecule(
+        output_file="x.xsd",
+        atoms=[{"id": "a1", "element": "O", "x": 0, "y": 0, "z": 0}],
+        bonds=[{"atom1": "a1", "atom2": "a2"}],
+        dry_run=True,
+    )
+    assert reply["ok"] is False
+    assert "unknown atom id" in reply["error"]
+
+
+def test_build_molecule_rejects_duplicate_atom_ids(workspace: Path):
+    reply = build.material_studio_build_molecule(
+        output_file="x.xsd",
+        atoms=[
+            {"id": "a1", "element": "O", "x": 0, "y": 0, "z": 0},
+            {"id": "a1", "element": "H", "x": 1, "y": 0, "z": 0},
+        ],
+        dry_run=True,
+    )
+    assert reply["ok"] is False
+    assert "duplicate atom id" in reply["error"]

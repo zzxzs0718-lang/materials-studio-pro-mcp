@@ -53,6 +53,18 @@ def material_studio_build_molecule(
         bond_list = [b.model_dump() for b in (p.bonds or [])]
     if not atom_list:
         return fail("provide either a template or at least one atom")
+    ids = [str(atom["id"]) for atom in atom_list]
+    dupes = sorted({atom_id for atom_id in ids if ids.count(atom_id) > 1})
+    if dupes:
+        return fail(f"duplicate atom id: {', '.join(dupes[:5])}")
+    known = set(ids)
+    dangling = [
+        f"{bond['atom1']}-{bond['atom2']}"
+        for bond in bond_list
+        if bond["atom1"] not in known or bond["atom2"] not in known
+    ]
+    if dangling:
+        return fail(f"bond references an unknown atom id: {', '.join(dangling[:5])}")
 
     script = perlgen.build_molecule(
         p.name, p.output_file, atom_list, bond_list,

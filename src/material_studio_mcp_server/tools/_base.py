@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from typing import Any
 
 try:  # the package moved between MCP releases
@@ -32,6 +33,7 @@ def execute(
     script: str,
     *,
     prefix: str,
+    args: Sequence[str] | None = None,
     working_dir: str | None = None,
     timeout_seconds: int | None = None,
     num_cores: int | None = None,
@@ -45,6 +47,7 @@ def execute(
     try:
         result = runner.run(
             script,
+            args=args,
             cwd=working_dir,
             timeout_s=timeout_seconds,
             cores=num_cores,
@@ -53,6 +56,9 @@ def execute(
         )
     except (RunnerUnavailable, NonAsciiPath) as exc:
         return fail(str(exc), script=script)
+    except OSError as exc:
+        # e.g. working_dir points at a file: keep it a reply, not an MCP crash
+        return fail(f"cannot create the job directory: {exc}", script=script)
 
     payload = {k: v for k, v in result.as_dict().items() if k not in ("stdout", "stderr")}
     payload["stdout"] = tail(result.stdout)

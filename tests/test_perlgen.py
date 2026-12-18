@@ -1,6 +1,9 @@
 """Perl generation: every generator must emit a runnable, balanced program."""
 from __future__ import annotations
 
+import itertools
+import math
+
 import pytest
 
 from material_studio_mcp_server import catalog, perlgen
@@ -109,3 +112,39 @@ def test_tnt_has_21_atoms_and_valid_bonds():
     assert len(atoms) == 21
     assert all(b["atom1"] in ids and b["atom2"] in ids for b in bonds)
     assert all(b["atom1"] != b["atom2"] for b in bonds)
+
+
+def _angle(a, b, c):
+    v1 = [a[i] - b[i] for i in range(3)]
+    v2 = [c[i] - b[i] for i in range(3)]
+    dot = sum(x * y for x, y in zip(v1, v2))
+    return math.degrees(math.acos(max(-1.0, min(1.0, dot / (math.dist(a, b) * math.dist(b, c))))))
+
+
+def test_templates_have_chemically_sane_geometry():
+    """Bond lengths and angles must be plausible, not merely connected.
+
+    ethanol used to be a linear C-C-O with a 1.25 A C-C bond, and TNT put its
+    nitro oxygens 60 deg from the C-N bond with an H...O contact of 0.92 A.
+    """
+    for name in catalog.TEMPLATE_NAMES:
+        atoms, bonds = catalog.build(name)
+        pos = {a["id"]: (a["x"], a["y"], a["z"]) for a in atoms}
+        for b in bonds:
+            d = math.dist(pos[b["atom1"]], pos[b["atom2"]])
+            assert 0.9 <= d <= 1.75, f"{name}: {b['atom1']}-{b['atom2']} = {d:.3f} A"
+
+        neighbours: dict[str, list[str]] = {}
+        for b in bonds:
+            neighbours.setdefault(b["atom1"], []).append(b["atom2"])
+            neighbours.setdefault(b["atom2"], []).append(b["atom1"])
+        for centre, nitems in neighbours.items():
+            for a, c in itertools.combinations(nitems, 2):
+                ang = _angle(pos[a], pos[centre], pos[c])
+                assert 100.0 <= ang <= 125.0, f"{name}: {a}-{centre}-{c} = {ang:.1f} deg"
+
+        bonded = {frozenset((b["atom1"], b["atom2"])) for b in bonds}
+        for a, c in itertools.combinations(pos, 2):
+            if frozenset((a, c)) in bonded:
+                continue
+            assert math.dist(pos[a], pos[c]) >= 1.5, f"{name}: non-bonded clash {a}...{c}"

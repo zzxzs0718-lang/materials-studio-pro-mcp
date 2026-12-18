@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.3] - 2026-12-18
+
+### Fixed
+- **Molecule templates had unphysical geometry.** `ethanol` was a linear C-C-O
+  (180 deg) with a 1.25 A C-C bond; `tnt` placed its nitro oxygens 60 deg from the
+  C-N bond and left a 0.92 A H...O contact. Both are rebuilt from tetrahedral
+  internal coordinates, and a test now checks bond lengths, angles and non-bonded
+  clashes for all five templates.
+- The six simulation tools (`forcite_optimize`, `forcite_dynamics`,
+  `castep_calculate`, `castep_energy_script`, `reflex_xrd`, `dmol3_optimize`) never
+  resolved relative paths against the workspace, so `input_file="water.xsd"` was
+  looked up inside the job directory. They now go through the schema models that
+  already existed for them.
+- `material_studio_run_script` accepted `args` and documented them as "passed after
+  --", but dropped them before launching. `execute()` forwards them now.
+- `working_dir` resolved against the process cwd instead of the workspace.
+- `material_studio_fetch_cif(output_dir="cif")` wrote relative to the process cwd.
+- `material_studio_search_builtin(category="..")` could walk outside the structure
+  library.
+- `material_studio_build_molecule` now rejects duplicate atom ids and bonds that
+  point at unknown ids instead of emitting Perl that fails inside Materials Studio.
+- A `working_dir` that points at a file returns `ok: false` instead of an MCP error.
+
+### Verified on Materials Studio 20.1
+- build_molecule (water, ethanol, TNT), build_crystal (Si, Fd-3m), build_supercell,
+  list_atoms, structure_summary, import_export, forcite_optimize, reflex_xrd,
+  run_script with args, fetch_cif (COD 1010364), search_builtin, load_builtin.
+
 ## [0.4.2] - 2026-12-15
 
 Measured against a real Materials Studio 20.1 install, which exposed a failure mode

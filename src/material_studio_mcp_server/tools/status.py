@@ -6,7 +6,7 @@ from typing import Annotated, Any
 from pydantic import Field
 
 from .. import perlgen
-from ..schema import ResponseFormat
+from ..schema import ResponseFormat, RunScriptInput
 from ._base import as_markdown, execute, mcp, ok, runner
 
 
@@ -47,15 +47,20 @@ def material_studio_run_script(
     response_format: Annotated[ResponseFormat, Field(description="Return format.")] = ResponseFormat.JSON,
 ) -> dict[str, Any]:
     """Run arbitrary MaterialsScript Perl in a fresh job directory."""
+    p = RunScriptInput(
+        script=script, args=args, working_dir=working_dir, timeout_seconds=timeout_seconds,
+        num_cores=num_cores, project_mode=project_mode, job_prefix=job_prefix, dry_run=dry_run,
+    )
     reply = execute(
-        script,
-        prefix=job_prefix,
-        working_dir=working_dir,
-        timeout_seconds=timeout_seconds,
-        num_cores=num_cores,
-        project=project_mode,
-        dry_run=dry_run,
-        planned={"args": args or [], "job_prefix": job_prefix, "project_mode": project_mode},
+        p.script,
+        args=p.args,
+        prefix=p.job_prefix,
+        working_dir=p.working_dir,
+        timeout_seconds=p.timeout_seconds,
+        num_cores=p.num_cores,
+        project=p.project_mode,
+        dry_run=p.dry_run,
+        planned={"args": p.args or [], "job_prefix": p.job_prefix, "project_mode": p.project_mode},
     )
     if response_format is ResponseFormat.MARKDOWN:
         reply["markdown"] = as_markdown(reply)

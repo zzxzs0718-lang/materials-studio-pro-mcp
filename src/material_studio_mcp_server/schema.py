@@ -8,7 +8,7 @@ from __future__ import annotations
 from enum import Enum
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from . import discovery
 
@@ -63,6 +63,14 @@ class _Paths(BaseModel):
     @staticmethod
     def _abs(value: str | None) -> str | None:
         return _resolve(value)
+
+    @model_validator(mode="after")
+    def _resolve_working_dir(self):
+        # working_dir is optional and only some models define it; the docstring of
+        # this module promises every relative path lands in the workspace.
+        if getattr(self, "working_dir", None):
+            object.__setattr__(self, "working_dir", _resolve(self.working_dir))
+        return self
 
 
 class ImportExportInput(_Paths):

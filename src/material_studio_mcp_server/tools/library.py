@@ -26,7 +26,10 @@ def material_studio_search_builtin(
     root = runner.settings.structures_dir
     if root is None:
         return fail("no structure library found; set MATERIAL_STUDIO_STRUCTURES", available=False)
-    search_root = (root / category) if category else root
+    root_resolved = root.resolve()
+    search_root = (root_resolved / category).resolve() if category else root_resolved
+    if not search_root.is_relative_to(root_resolved):
+        return fail("category escapes the structure library")
     hits = catalog.search_library(search_root, query, max_results)
     return ok(library=str(root), count=len(hits), results=hits)
 
@@ -99,7 +102,9 @@ def material_studio_fetch_cif(
 ) -> dict[str, Any]:
     """Download a COD CIF entry (allowlisted hosts, size-capped)."""
     settings = runner.settings
-    destination = Path(output_dir) if output_dir else discovery.workspace_root() / "cif"
+    destination = Path(output_dir) if output_dir else Path("cif")
+    if not destination.is_absolute():
+        destination = discovery.workspace_root() / destination
     return cif.fetch_cif(
         target,
         output_dir=destination,

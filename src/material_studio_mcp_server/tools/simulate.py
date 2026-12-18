@@ -6,7 +6,17 @@ from typing import Annotated, Any
 from pydantic import Field
 
 from .. import perlgen
-from ..schema import CastepQuality, CastepTask, ForciteQuality
+from ..schema import (
+    CastepCalculateInput,
+    CastepEnergyInput,
+    CastepQuality,
+    CastepTask,
+    DMol3Input,
+    ForciteDynamicsInput,
+    ForciteOptimizeInput,
+    ForciteQuality,
+    ReflexInput,
+)
 from ._base import execute, mcp, ok
 
 
@@ -24,13 +34,19 @@ def material_studio_forcite_optimize(
     dry_run: Annotated[bool, Field(description="Return the Perl instead of running it.")] = False,
 ) -> dict[str, Any]:
     """Forcite geometry optimisation; exports the optimised structure."""
-    script = perlgen.forcite_optimize(
-        input_file, output_file, forcefield=forcefield, quality=quality.value,
-        charge=charge_assignment, max_iterations=max_iterations,
+    p = ForciteOptimizeInput(
+        input_file=input_file, output_file=output_file, forcefield=forcefield, quality=quality,
+        charge_assignment=charge_assignment, max_iterations=max_iterations, num_cores=num_cores,
+        working_dir=working_dir, timeout_seconds=timeout_seconds, dry_run=dry_run,
     )
-    return execute(script, prefix="forcite_opt", working_dir=working_dir,
-                   timeout_seconds=timeout_seconds, num_cores=num_cores, dry_run=dry_run,
-                   planned={"input_file": input_file, "output_file": output_file, "forcefield": forcefield})
+    script = perlgen.forcite_optimize(
+        p.input_file, p.output_file, forcefield=p.forcefield, quality=p.quality.value,
+        charge=p.charge_assignment, max_iterations=p.max_iterations,
+    )
+    return execute(script, prefix="forcite_opt", working_dir=p.working_dir,
+                   timeout_seconds=p.timeout_seconds, num_cores=p.num_cores, dry_run=p.dry_run,
+                   planned={"input_file": p.input_file, "output_file": p.output_file,
+                            "forcefield": p.forcefield})
 
 
 @mcp.tool(name="material_studio_forcite_dynamics")
@@ -45,10 +61,15 @@ def material_studio_forcite_dynamics(
     dry_run: Annotated[bool, Field(description="Return the Perl instead of running it.")] = False,
 ) -> dict[str, Any]:
     """Forcite molecular dynamics with the task defaults."""
-    script = perlgen.forcite_dynamics(input_file, output_file, forcefield=forcefield, quality=quality.value)
-    return execute(script, prefix="forcite_md", working_dir=working_dir,
-                   timeout_seconds=timeout_seconds, num_cores=num_cores, dry_run=dry_run,
-                   planned={"input_file": input_file, "forcefield": forcefield})
+    p = ForciteDynamicsInput(
+        input_file=input_file, output_file=output_file, forcefield=forcefield, quality=quality,
+        num_cores=num_cores, working_dir=working_dir, timeout_seconds=timeout_seconds, dry_run=dry_run,
+    )
+    script = perlgen.forcite_dynamics(p.input_file, p.output_file,
+                                      forcefield=p.forcefield, quality=p.quality.value)
+    return execute(script, prefix="forcite_md", working_dir=p.working_dir,
+                   timeout_seconds=p.timeout_seconds, num_cores=p.num_cores, dry_run=p.dry_run,
+                   planned={"input_file": p.input_file, "forcefield": p.forcefield})
 
 
 @mcp.tool(name="material_studio_castep_calculate")
@@ -66,13 +87,19 @@ def material_studio_castep_calculate(
     dry_run: Annotated[bool, Field(description="Return the Perl instead of running it.")] = False,
 ) -> dict[str, Any]:
     """Run CASTEP: energy, geometry optimisation or band structure."""
-    script = perlgen.castep_run(
-        input_file, task=task.value, quality=quality.value, functional=functional,
-        cutoff=cutoff_energy_ev, kpoint=kpoint_separation, max_iterations=max_iterations,
+    p = CastepCalculateInput(
+        input_file=input_file, task=task, quality=quality, functional=functional,
+        cutoff_energy_ev=cutoff_energy_ev, kpoint_separation=kpoint_separation,
+        max_iterations=max_iterations, num_cores=num_cores, working_dir=working_dir,
+        timeout_seconds=timeout_seconds, dry_run=dry_run,
     )
-    return execute(script, prefix="castep", working_dir=working_dir,
-                   timeout_seconds=timeout_seconds, num_cores=num_cores, dry_run=dry_run,
-                   planned={"task": task.value, "quality": quality.value, "functional": functional})
+    script = perlgen.castep_run(
+        p.input_file, task=p.task.value, quality=p.quality.value, functional=p.functional,
+        cutoff=p.cutoff_energy_ev, kpoint=p.kpoint_separation, max_iterations=p.max_iterations,
+    )
+    return execute(script, prefix="castep", working_dir=p.working_dir,
+                   timeout_seconds=p.timeout_seconds, num_cores=p.num_cores, dry_run=p.dry_run,
+                   planned={"task": p.task.value, "quality": p.quality.value, "functional": p.functional})
 
 
 @mcp.tool(name="material_studio_castep_energy_script")
@@ -86,11 +113,15 @@ def material_studio_castep_energy_script(
     dry_run: Annotated[bool, Field(description="Unused; this tool only returns the script.")] = True,
 ) -> dict[str, Any]:
     """Generate a CASTEP energy script for inspection."""
-    script = perlgen.castep_template(
-        input_file, quality=quality.value, task=task.value, functional=functional,
-        cutoff=cutoff_energy_ev, kpoint=kpoint_separation,
+    p = CastepEnergyInput(
+        input_file=input_file, quality=quality, task=task, functional=functional,
+        cutoff_energy_ev=cutoff_energy_ev, kpoint_separation=kpoint_separation, dry_run=dry_run,
     )
-    return ok(script=script, task=task.value, quality=quality.value, functional=functional)
+    script = perlgen.castep_template(
+        p.input_file, quality=p.quality.value, task=p.task.value, functional=p.functional,
+        cutoff=p.cutoff_energy_ev, kpoint=p.kpoint_separation,
+    )
+    return ok(script=script, task=p.task.value, quality=p.quality.value, functional=p.functional)
 
 
 @mcp.tool(name="material_studio_reflex_xrd")
@@ -104,10 +135,15 @@ def material_studio_reflex_xrd(
     dry_run: Annotated[bool, Field(description="Return the Perl instead of running it.")] = False,
 ) -> dict[str, Any]:
     """Simulate a powder XRD pattern."""
-    script = perlgen.reflex_xrd(source_file, output_file, two_theta_min, two_theta_max)
-    return execute(script, prefix="reflex", working_dir=working_dir,
-                   timeout_seconds=timeout_seconds, dry_run=dry_run,
-                   planned={"two_theta": [two_theta_min, two_theta_max], "output_file": output_file})
+    p = ReflexInput(
+        source_file=source_file, output_file=output_file, two_theta_min=two_theta_min,
+        two_theta_max=two_theta_max, working_dir=working_dir,
+        timeout_seconds=timeout_seconds, dry_run=dry_run,
+    )
+    script = perlgen.reflex_xrd(p.source_file, p.output_file, p.two_theta_min, p.two_theta_max)
+    return execute(script, prefix="reflex", working_dir=p.working_dir,
+                   timeout_seconds=p.timeout_seconds, dry_run=p.dry_run,
+                   planned={"two_theta": [p.two_theta_min, p.two_theta_max], "output_file": p.output_file})
 
 
 @mcp.tool(name="material_studio_dmol3_optimize")
@@ -121,7 +157,13 @@ def material_studio_dmol3_optimize(
     dry_run: Annotated[bool, Field(description="Return the Perl instead of running it.")] = False,
 ) -> dict[str, Any]:
     """DMol3 geometry optimisation."""
-    script = perlgen.dmol3_optimize(input_file, output_file, quality=quality, max_iterations=max_iterations)
-    return execute(script, prefix="dmol3", working_dir=working_dir,
-                   timeout_seconds=timeout_seconds, dry_run=dry_run,
-                   planned={"input_file": input_file, "quality": quality})
+    p = DMol3Input(
+        input_file=input_file, output_file=output_file, quality=quality,
+        max_iterations=max_iterations, working_dir=working_dir,
+        timeout_seconds=timeout_seconds, dry_run=dry_run,
+    )
+    script = perlgen.dmol3_optimize(p.input_file, p.output_file,
+                                    quality=p.quality, max_iterations=p.max_iterations)
+    return execute(script, prefix="dmol3", working_dir=p.working_dir,
+                   timeout_seconds=p.timeout_seconds, dry_run=p.dry_run,
+                   planned={"input_file": p.input_file, "quality": p.quality})

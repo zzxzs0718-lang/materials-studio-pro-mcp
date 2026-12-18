@@ -61,20 +61,30 @@ def benzene() -> tuple[Atoms, Bonds]:
 
 
 def ethanol() -> tuple[Atoms, Bonds]:
-    """Anti conformer in the xy plane; atom 0 is the methyl carbon."""
+    """Tetrahedral ethanol; atom 0 is the methyl carbon, atom 1 the CH2 carbon."""
+    cc, co, oh = 1.540, 1.431, 0.957
+    cos_t = -1.0 / 3.0                      # 109.47 deg
+    sin_t = math.sqrt(1.0 - cos_t * cos_t)
     atoms: Atoms = [
-        ("C", -1.25, 0.0, 0.0),
+        ("C", -cc, 0.0, 0.0),
         ("C", 0.0, 0.0, 0.0),
-        ("O", CO, 0.0, 0.0),
-        ("H", 0.0, CH, 0.0),
-        ("H", -1.72, -1.02, 0.0),
-        ("H", -1.72, 0.55, 0.90),
-        ("H", -1.72, 0.55, -0.90),
-        ("H", CO, -0.55, 0.83),
+        ("O", co * -cos_t, co * sin_t, 0.0),
+        # the two CH2 hydrogens sit out of the plane, symmetric about it
+        ("H", 0.3630, -0.5133, 0.8892),
+        ("H", 0.3630, -0.5133, -0.8892),
     ]
+    for phi in (0.0, 120.0, 240.0):
+        a = math.radians(phi)
+        atoms.append(("H", -cc - 0.3630, 1.0267 * math.cos(a), 1.0267 * math.sin(a)))
+    # the O-H hydrogen continues the anti conformer: 108.5 deg at oxygen, in plane
+    oh_angle = math.radians(108.5)
+    o_x, o_y = atoms[2][1], atoms[2][2]
+    c_angle = math.atan2(-o_y, -o_x)
+    atoms.append(("H", o_x + oh * math.cos(c_angle + oh_angle),
+                  o_y + oh * math.sin(c_angle + oh_angle), 0.0))
     bonds: Bonds = [(0, 1, "Single"), (1, 2, "Single"), (1, 3, "Single"),
-                    (0, 4, "Single"), (0, 5, "Single"), (0, 6, "Single"),
-                    (2, 7, "Single")]
+                    (1, 4, "Single"), (0, 5, "Single"), (0, 6, "Single"),
+                    (0, 7, "Single"), (2, 8, "Single")]
     return atoms, bonds
 
 
@@ -88,12 +98,20 @@ def tnt() -> tuple[Atoms, Bonds]:
     # methyl on C1
     x, y, _ = ring[0]
     radius = math.hypot(x, y)
-    mx, my = x / radius * (CC_AROMATIC + 1.510), y / radius * (CC_AROMATIC + 1.510)
+    ux, uy = x / radius, y / radius
+    mx, my = ux * (CC_AROMATIC + 1.510), uy * (CC_AROMATIC + 1.510)
     methyl_c = len(atoms)
     atoms.append(("C", mx, my, 0.0))
     bonds.append((0, methyl_c, "Single"))
-    for dx, dy, dz in ((0.0, 1.0, 0.0), (0.943, -0.333, 0.54), (0.943, -0.333, -0.54)):
-        atoms.append(("H", mx + dx * CH, my + dy * CH, dz * CH))
+    spread = 2.0 * math.sqrt(2.0) / 3.0
+    for k in range(3):
+        # start out of the ring plane so no methyl H points at an ortho nitro
+        phi = math.radians(90.0 + 120.0 * k)
+        # one direction along the ring bond, three at 109.47 deg around it
+        hx = ux / 3.0 + spread * -uy * math.cos(phi)
+        hy = uy / 3.0 + spread * ux * math.cos(phi)
+        hz = spread * math.sin(phi)
+        atoms.append(("H", mx + hx * CH, my + hy * CH, hz * CH))
         bonds.append((methyl_c, len(atoms) - 1, "Single"))
 
     # nitro groups on C2, C4, C6
@@ -106,7 +124,7 @@ def tnt() -> tuple[Atoms, Bonds]:
         atoms.append(("N", nx, ny, 0.0))
         bonds.append((ring_index, nitrogen, "Single"))
         for sign in (1, -1):
-            ang = math.atan2(uy, ux) + sign * math.radians(120)
+            ang = math.atan2(uy, ux) + math.pi + sign * math.radians(120)
             atoms.append(("O", nx + math.cos(ang) * NO, ny + math.sin(ang) * NO, 0.0))
             bonds.append((nitrogen, len(atoms) - 1, "Double"))
 
