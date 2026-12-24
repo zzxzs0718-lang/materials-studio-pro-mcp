@@ -393,3 +393,36 @@ def test_redirect_to_a_foreign_host_is_rejected_before_it_is_followed():
     handler = cif_module._ValidatingRedirect(DEFAULT_ALLOWED_HOSTS)
     with pytest.raises(CifError):
         handler.redirect_request(None, None, 302, "Found", {}, "https://evil.example/x.cif")
+
+
+def test_cod_id_respects_configured_allowlist(tmp_path, monkeypatch):
+    forbid_urlopen(monkeypatch)
+    with pytest.raises(CifError, match="not allowed"):
+        fetch_cif("1010364", output_dir=tmp_path, allowed_hosts=("example.org",))
+
+
+def test_tls_fallback_uses_context_in_https_handler(tmp_path, monkeypatch):
+    import ssl
+    import urllib.error
+
+    contexts = []
+
+    class FakeOpener:
+        def open(self, request, timeout=None):
+            if len(contexts) == 1:
+                raise urllib.error.URLError(OSError("connection reset"))
+            return FakeResponse(SAMPLE_CIF, request.full_url)
+
+    def fake_build_opener(*handlers):
+        https_handlers = [h for h in handlers if isinstance(h, urllib.request.HTTPSHandler)]
+        contexts.append(https_handlers[0]._context if https_handlers else None)
+        assert any(isinstance(h, cif_module._ValidatingRedirect) for h in handlers)
+        return FakeOpener()
+
+    monkeypatch.setattr(urllib.request, "build_opener", fake_build_opener)
+    result = fetch_cif("1010364", output_dir=tmp_path)
+    assert result["atom_count"] == 2
+    assert contexts[0] is None
+    assert contexts[1].maximum_version == ssl.TLSVersion.TLSv1_2
+    assert contexts[1].check_hostname
+    assert contexts[1].verify_mode == ssl.CERT_REQUIRED

@@ -192,12 +192,12 @@ Materials Studio modules are licensed separately, and the licence pack decides w
 - On the 20.1 install used for the latest verification, DMol3, Forcite (optimisation and dynamics), CASTEP and Reflex all ran: DMol3 reported `converged: true` with a total energy, Forcite wrote the convergence/energy study tables, and CASTEP returned `success: true` for a Coarse `Energy` run.
 - On the earlier 24.1 install, DMol3 and Forcite were **not** licensed (`Failed to checkout MS_dmol license`, `Feature: MS_forcite_site … FlexNet error:-25,147`) and CASTEP produced a licensing error.
 
-The server does not probe licences: it launches the run and surfaces the exact Materials Studio message. A run whose MaterialsScript reports `success = false` (DMol3/CASTEP) comes back as `ok: false` with that message in `error`, so a missing module never looks like a successful calculation.
+The server does not probe licences: it launches the run and surfaces the exact Materials Studio message. A run whose MaterialsScript reports `ok: false` (or legacy `success: false`) comes back as `ok: false` with that message in `error`, so a missing module never looks like a successful calculation.
 
 ## Safety
 
 - `material_studio_run_script` executes arbitrary Perl in the Materials Studio process. Only expose this server to clients you trust with a local shell.
-- CIF downloads are restricted to https + allowlisted hosts, redirect targets are re-checked, and the byte cap is enforced while streaming.
+- CIF downloads (including numeric COD IDs) are restricted to HTTPS + allowlisted hosts before the first request and after redirects. The configured byte cap is enforced while streaming; a per-call `max_bytes` may only lower it.
 - Workspace tools resolve every path and reject anything escaping the workspace root (including symlink/junction escapes).
 
 ## Limitations

@@ -48,9 +48,12 @@ def execute(
         return ok(dry_run=True, script=script, planned=planned or {})
     if outputs:
         # Materials Studio's Export() refuses a missing folder: create it first.
-        for target in outputs:
-            if target:
-                Path(target).parent.mkdir(parents=True, exist_ok=True)
+        try:
+            for target in outputs:
+                if target:
+                    Path(target).parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            return fail(f"cannot create the output directory: {exc}", script=script)
     try:
         result = runner.run(
             script,
@@ -83,12 +86,16 @@ def execute(
             "Check that the launcher works and the job directory is writable."
         )
     else:
-        reason = result.data.get("error") if isinstance(result.data, dict) else None
+        reason = None
+        if isinstance(result.data, dict):
+            reason = result.data.get("error")
+            if not reason and "parse_error" in result.data:
+                reason = f"invalid Materials Studio result: {result.data['parse_error']}"
         # script.pl.out carries the real message ("file does not exist", "destination
         # folder ... not exist"); the HTML log often only says "couldn't parse".
         payload["error"] = (
             reason or tail(result.out_text, 2000) or result.log_text
-            or tail(result.stdout) or "Materials Studio reported a failure."
+            or tail(result.stderr) or tail(result.stdout) or "Materials Studio reported a failure."
         )
     if result.timed_out:
         payload["error"] = f"timed out after {timeout_seconds or runner.settings.timeout_s}s"

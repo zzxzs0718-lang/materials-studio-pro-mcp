@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- CIF TLS 1.2 fallback now attaches its verified SSL context to the HTTPS handler;
+  numeric COD IDs obey the same host allowlist as URLs, and per-call download
+  caps cannot exceed the configured server limit.
+- CIF download and output-directory failures return structured tool errors.
+- Explicit failure flags and malformed result envelopes can no longer be reported
+  as successful jobs merely because the launcher exited zero; launcher diagnostics
+  are also checked even when the output file does not contain the failure marker.
+- Added offline regression tests for these cases.
+
 ## [0.4.6] - 2026-12-18
 
 ### Added

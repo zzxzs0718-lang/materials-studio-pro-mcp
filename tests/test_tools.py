@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from material_studio_mcp_server import discovery
+from material_studio_mcp_server import discovery, job
 from material_studio_mcp_server.schema import BuildMoleculeInput
 from material_studio_mcp_server.tools import _base, build, library, simulate, status, structure
 
@@ -331,3 +331,34 @@ def test_slab_rejects_all_zero_miller_indices(workspace: Path):
     )
     assert reply["ok"] is False
     assert "Miller" in reply["error"]
+
+
+def test_fetch_cif_cannot_exceed_configured_download_limit(workspace, monkeypatch):
+    seen = {}
+    settings = discovery.Settings(workspace=workspace, cif_bytes=2048)
+    monkeypatch.setattr(library, "runner", job.Runner(settings))
+    def fake_fetch(target, **kwargs):
+        seen.update(kwargs)
+        return {"path": str(workspace / "test.cif")}
+    monkeypatch.setattr(library.cif, "fetch_cif", fake_fetch)
+    reply = library.material_studio_fetch_cif("1010364", max_bytes=4096)
+    assert seen["max_bytes"] == 2048
+    assert reply["ok"] is True
+
+
+def test_fetch_cif_returns_structured_error(monkeypatch):
+    def fake_fetch(*args, **kwargs):
+        raise library.cif.CifError("download blocked")
+    monkeypatch.setattr(library.cif, "fetch_cif", fake_fetch)
+    assert library.material_studio_fetch_cif("1010364") == {
+        "ok": False, "error": "download blocked",
+    }
+
+
+def test_execute_reports_output_directory_error(workspace, monkeypatch):
+    blocker = workspace / "file"
+    blocker.write_text("content", encoding="utf-8")
+    monkeypatch.setattr(_base.runner, "run", lambda *args, **kwargs: pytest.fail("must not launch"))
+    reply = _base.execute("print 1;", prefix="test", outputs=[str(blocker / "out.xsd")])
+    assert reply["ok"] is False
+    assert "output directory" in reply["error"]

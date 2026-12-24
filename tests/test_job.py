@@ -171,3 +171,28 @@ def test_keep_jobs_prunes_the_oldest_directories(tmp_path: Path, monkeypatch):
         time.sleep(0.01)
     jobs = sorted(p.name for p in (tmp_path / ".material-studio-mcp" / "jobs").iterdir())
     assert len(jobs) == 2
+
+
+@pytest.mark.parametrize("payload", [
+    '{"ok": false, "error": "Calculation failed"}',
+    '{"success": false, "error": "Calculation failed"}',
+    '{"ok": invalid}',
+])
+def test_run_does_not_report_failed_or_invalid_envelope_as_success(tmp_path, monkeypatch, payload):
+    launcher = tmp_path / "RunMatScript.bat"
+    launcher.write_text("@echo off\n", encoding="utf-8")
+    runner = job.Runner(_settings(tmp_path, launcher))
+    stdout = f"{envelope.SENTINEL_OPEN}\n{payload}\n{envelope.SENTINEL_CLOSE}".encode()
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: _FakeProc(out=stdout))
+    result = runner.run("print 1;")
+    assert result.ran is True
+    assert result.ok is False
+
+
+def test_run_checks_failure_markers_in_launcher_stdout(tmp_path, monkeypatch):
+    launcher = tmp_path / "RunMatScript.bat"
+    launcher.write_text("@echo off\n", encoding="utf-8")
+    runner = job.Runner(_settings(tmp_path, launcher))
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: _FakeProc(out=b"Completion status: (FAIL)"))
+    monkeypatch.setattr(job, "_read", lambda p: (True, "log exists"))
+    assert runner.run("print 1;").ok is False

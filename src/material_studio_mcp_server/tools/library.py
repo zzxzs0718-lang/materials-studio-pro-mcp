@@ -98,16 +98,20 @@ def material_studio_workspace_read(
 def material_studio_fetch_cif(
     target: Annotated[str, Field(description="COD id (6-9 digits) or an https CIF URL on an allowed host.", min_length=1, max_length=2000)],
     output_dir: Annotated[str | None, Field(description="Destination folder; defaults to <workspace>/cif.", max_length=500)] = None,
-    max_bytes: Annotated[int | None, Field(description="Download cap in bytes.", ge=1024, le=104_857_600)] = None,
+    max_bytes: Annotated[int | None, Field(description="Download cap in bytes, not exceeding the configured server limit.", ge=1024, le=104_857_600)] = None,
 ) -> dict[str, Any]:
     """Download a COD CIF entry (allowlisted hosts, size-capped)."""
     settings = runner.settings
     destination = Path(output_dir) if output_dir else Path("cif")
     if not destination.is_absolute():
         destination = discovery.workspace_root() / destination
-    return cif.fetch_cif(
-        target,
-        output_dir=destination,
-        allowed_hosts=settings.cif_hosts,
-        max_bytes=max_bytes or settings.cif_bytes,
-    )
+    limit = settings.cif_bytes if max_bytes is None else min(max_bytes, settings.cif_bytes)
+    try:
+        return ok(**cif.fetch_cif(
+            target,
+            output_dir=destination,
+            allowed_hosts=settings.cif_hosts,
+            max_bytes=limit,
+        ))
+    except (cif.CifError, OSError) as exc:
+        return fail(str(exc))

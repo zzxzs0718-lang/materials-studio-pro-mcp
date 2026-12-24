@@ -147,7 +147,8 @@ def _resolve_target(target: str, allowed_hosts: tuple[str, ...]) -> tuple[str, s
     if parts.scheme:
         return _validate_url(raw, allowed_hosts), _url_filename(parts.path)
     cod_id = _cod_id(raw)
-    return _COD_URL_TEMPLATE.format(cod_id=cod_id), f"cod_{cod_id}.cif"
+    url = _COD_URL_TEMPLATE.format(cod_id=cod_id)
+    return _validate_url(url, allowed_hosts), f"cod_{cod_id}.cif"
 
 
 def _cod_id(target: str) -> str:
@@ -233,11 +234,13 @@ def _open(
     context: ssl.SSLContext | None = None,
 ):
     """Single seam for the network call; redirects are checked before they are followed."""
-    opener = urllib.request.build_opener(_ValidatingRedirect(allowed_hosts))
-    kwargs: dict = {"timeout": timeout}
+    handlers = [_ValidatingRedirect(allowed_hosts)]
     if context is not None:
-        kwargs["context"] = context
-    return opener.open(request, **kwargs)
+        # OpenerDirector.open() does not accept a context keyword. Assign the
+        # verified TLS context to HTTPSHandler, keeping redirect validation.
+        handlers.append(urllib.request.HTTPSHandler(context=context))
+    opener = urllib.request.build_opener(*handlers)
+    return opener.open(request, timeout=timeout)
 
 
 class _ValidatingRedirect(urllib.request.HTTPRedirectHandler):

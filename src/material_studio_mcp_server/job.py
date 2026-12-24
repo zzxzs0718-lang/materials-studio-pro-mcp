@@ -279,7 +279,16 @@ class Runner:
         # No log and no envelope means the launcher never actually ran the script
         # (exit code 0 with no output at all is what a bad path looks like).
         ran = has_log or data is not None
-        ok = (not timed_out) and ran and not envelope.failed(returncode, out_text, log_html)
+        payload_failed = data is not None and (
+            data.get("ok") is False
+            or data.get("success") is False
+            or "parse_error" in data
+        )
+        diagnostic = "\n".join(part for part in (combined, stderr) if part)
+        ok = (
+            not timed_out and ran and not payload_failed
+            and not envelope.failed(returncode, diagnostic, f"{log_html}\n{log_text}")
+        )
         extra = envelope.metrics(combined, log_text)
         if extra:
             data = dict(data or {})

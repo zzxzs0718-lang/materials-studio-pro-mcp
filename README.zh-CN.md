@@ -190,12 +190,12 @@ Materials Studio 各模块单独授权，许可证包决定哪些能跑：
 - 在最近一次验证所用的 20.1 上，DMol3、Forcite（优化与动力学）、CASTEP、Reflex 全部可运行：DMol3 返回 `converged: true` 和总能，Forcite 写出了收敛/能量表，CASTEP 的 Coarse `Energy` 返回 `success: true`。
 - 在更早的 24.1 上，DMol3 与 Forcite **未授权**（`Failed to checkout MS_dmol license`、`Feature: MS_forcite_site … FlexNet error:-25,147`），CASTEP 也报授权错误。
 
-服务器不主动探测许可证：它照常提交任务，并把 Materials Studio 的原始信息透出。当 MaterialsScript 报告 `success = false`（DMol3/CASTEP）时，工具返回 `ok: false` 并把该信息放进 `error`，所以缺少模块不会伪装成计算成功。
+服务器不主动探测许可证：它照常提交任务，并把 Materials Studio 的原始信息透出。当 MaterialsScript 报告 `ok: false`（或旧格式的 `success: false`）时，工具返回 `ok: false` 并把该信息放进 `error`，所以缺少模块不会伪装成计算成功。
 
 ## 安全
 
 - `material_studio_run_script` 会在 Materials Studio 进程里执行任意 Perl。只把这个服务器接给你信任其本机 shell 权限的客户端。
-- CIF 下载只允许 https + 白名单域名，重定向目标会重新校验，字节上限在流式传输中强制执行。
+- CIF 下载（包括数字 COD ID）只允许 HTTPS + 白名单域名，初始请求和重定向目标都会校验。流式传输强制执行配置的大小上限，单次调用的 `max_bytes` 只能进一步降低上限。
 - workspace 工具会解析每个路径，拒绝任何逃出 workspace 根目录的访问（包括符号链接与 Windows junction）。
 
 ## 限制
